@@ -264,7 +264,7 @@ class MainActivity:ComponentActivity(){
                         else->if(song!=null)focus=true else toast("Escolha uma faixa primeiro")
                     }}
                     if(song!=null){
-                        MiniSeek(song,position,p)
+                        if(LocalStyle.current.seekBar)MiniSeek(song,position,p)
                         Row(Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(tone,other))).clickable{focus=true}.draggable(rememberDraggableState{pull=(pull-it).coerceIn(0f,heightPx)},Orientation.Vertical,onDragStopped={velocity->
                             if(pull>heightPx*.085f||velocity< -950f)focus=true
                             pull=0f
@@ -274,10 +274,10 @@ class MainActivity:ComponentActivity(){
                                 if(horizontal< -120)p.seekToNextMediaItem() else if(horizontal>120)p.seekToPreviousMediaItem()
                             }){_,delta->horizontal+=delta}
                         }.padding(6.dp),verticalAlignment=Alignment.CenterVertically){
-                            Cover(song,Modifier.size(44.dp))
+                            if(LocalStyle.current.miniCover)Cover(song,Modifier.size(44.dp))
                             Column(Modifier.weight(1f).padding(horizontal=8.dp),horizontalAlignment=Alignment.CenterHorizontally){
                                 Text(song.title,maxLines=1,fontWeight=FontWeight.Bold,fontSize=14.sp,overflow=TextOverflow.Ellipsis)
-                                Text(song.artist,maxLines=1,color=gray,fontSize=13.sp,overflow=TextOverflow.Ellipsis)
+                                if(LocalStyle.current.miniArtist)Text(song.artist,maxLines=1,color=gray,fontSize=13.sp,overflow=TextOverflow.Ellipsis)
                             }
                             Action(if(playing)Icons.Default.Pause else Icons.Default.PlayArrow,"Reproduzir ou pausar",::toggle)
                         }
@@ -287,7 +287,8 @@ class MainActivity:ComponentActivity(){
             }
         }
         }
-        if(modal=="library")LibraryMenu({modal=it},{modal="";scan()})
+        if(modal=="settings")PreferencesPage({modal=""},{modal="";scan()},{resetSong=null;modal="reset"})
+        else if(modal=="library")LibraryMenu({modal=it},{modal="";scan()})
         else if(modal=="multi")PickSongs(songs,emptySet(),{modal=""}){ids->multiple=ids;target=byId[ids.first()];modal="lists"}
         else if(modal=="options")target?.let{s->
             androidx.compose.ui.window.Popup(alignment=Alignment.CenterEnd,onDismissRequest={modal=""},properties=androidx.compose.ui.window.PopupProperties(focusable=true)){
@@ -319,7 +320,7 @@ class MainActivity:ComponentActivity(){
                     group=null;refresh++;modal=""
                 }} else if(modal=="reset")AlertDialog(onDismissRequest={modal=""},title={Text("Resetar metadados?")},text={Text("Remover edições locais de "+(resetSong?.title?:"todas as faixas")+" e reler os arquivos? O histórico e os favoritos serão preservados.")},confirmButton={TextButton({modal="";scan(true)}){Text("Resetar")}},dismissButton={TextButton({modal=""}){Text("Cancelar")}}) else if(modal.isNotEmpty())ModalBottomSheet(sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true),onDismissRequest={modal=""},containerColor=Color(0xff171717)){
             when(modal){
-                "settings"->PreferencesPage({modal="";scan()},{resetSong=null;modal="reset"})
+
                 "stats"->{
                     Heading("Estatísticas")
                     listOf("Faixas" to songs.size.toString(),"Ouvido neste mês" to hours(prefs.getLong("month"+YearMonth.now(),0)),"Desde sempre" to hours(prefs.getLong("total",0)),"Reproduções" to prefs.getInt("plays",0).toString()).forEach{(label,value)->

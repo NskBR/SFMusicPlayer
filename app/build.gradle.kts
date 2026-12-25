@@ -9,8 +9,8 @@ android {
   applicationId = "br.sf.musicplayer"
   minSdk = 26
   targetSdk = 36
-  versionCode = providers.gradleProperty("sfCode").orNull?.toInt() ?: 6
-  versionName = providers.gradleProperty("sfVersion").orNull ?: "0.4.2"
+  versionCode = providers.gradleProperty("sfCode").orNull?.toInt() ?: 7
+  versionName = providers.gradleProperty("sfVersion").orNull ?: "0.4.3"
  }
  buildTypes { debug { applicationIdSuffix = ".debug" } }
  buildFeatures { compose = true }
@@ -22,6 +22,7 @@ dependencies {
  implementation("androidx.media3:media3-exoplayer:1.6.1")
  implementation("androidx.media3:media3-session:1.6.1")
 }
+
 
 
 

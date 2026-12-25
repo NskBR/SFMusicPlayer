@@ -38,24 +38,39 @@ import kotlin.math.*
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.semantics.*
-data class Style(val theme:Int=0,val font:Int=0,val accent:Int=0,val ambient:Boolean=true,val intensity:Int=43,val blur:Int=35,val square:Boolean=false,val compact:Boolean=false,val motion:Boolean=true,val short:Boolean=false,val duration:Boolean=false,val dots:Boolean=true,val rounded:Boolean=false,val fast:Boolean=true,val grid:Boolean=false){
+data class Style(val theme:Int=0,val font:Int=0,val accent:Int=0,val ambient:Boolean=true,val intensity:Int=43,val blur:Int=35,val square:Boolean=false,val compact:Boolean=false,val motion:Boolean=true,val short:Boolean=false,val duration:Boolean=false,val dots:Boolean=true,val rounded:Boolean=false,val fast:Boolean=true,val grid:Boolean=false,val stars:Boolean=true,val counter:Boolean=true,val miniCover:Boolean=true,val miniArtist:Boolean=true,val seekBar:Boolean=true){
     val color get()=palette[accent]
     val base get()=listOf(Color.Black,Color(0xff17191d),Color(0xff101a2b),Color(0xff241719))[theme]
     val family get()=listOf(FontFamily.SansSerif,FontFamily.Serif,FontFamily.Monospace,FontFamily.Cursive)[font]
 }
 val palette=listOf(Color(0xffff684c),Color(0xffffa120),Color(0xff5de4bd),Color(0xff89c5ff),Color(0xffceb1ff),Color.White)
 val LocalStyle=staticCompositionLocalOf{Style()}
-fun SharedPreferences.style()=Style(getInt("uiTheme",0),getInt("uiFont",0),getInt("uiAccent",0),getBoolean("uiAmbient",true),getInt("uiIntensity",43),getInt("uiBlur",35),getBoolean("uiCrop",false),getBoolean("uiCompact",false),getBoolean("uiMotion",true),getBoolean("uiShort",false),getBoolean("uiDuration",false),getBoolean("uiDots",true),getBoolean("uiRounded",false),getBoolean("uiFast",true),getBoolean("uiGrid",false))
+fun SharedPreferences.style()=Style(getInt("uiTheme",0),getInt("uiFont",0),getInt("uiAccent",0),getBoolean("uiAmbient",true),getInt("uiIntensity",43),getInt("uiBlur",35),getBoolean("uiCrop",false),getBoolean("uiCompact",false),getBoolean("uiMotion",true),getBoolean("uiShort",false),getBoolean("uiDuration",false),getBoolean("uiDots",true),getBoolean("uiRounded",false),getBoolean("uiFast",true),getBoolean("uiGrid",false),getBoolean("uiStars",true),getBoolean("uiCounter",true),getBoolean("uiMiniCover",true),getBoolean("uiMiniArtist",true),getBoolean("uiSeekBar",true))
 fun Style.typography():Typography{
     val t=Typography()
     fun TextStyle.f()=copy(fontFamily=family)
     return t.copy(bodyLarge=t.bodyLarge.f(),bodyMedium=t.bodyMedium.f(),bodySmall=t.bodySmall.f(),labelLarge=t.labelLarge.f(),labelMedium=t.labelMedium.f(),titleLarge=t.titleLarge.f(),titleMedium=t.titleMedium.f(),titleSmall=t.titleSmall.f())
 }
-@Composable fun PreferencesPage(scan:()->Unit,reset:()->Unit){
+@Composable fun PreferencesPage(close:()->Unit,scan:()->Unit,reset:()->Unit){
     val ctx=LocalContext.current
     val p=ctx.prefs
     val style=LocalStyle.current
-    var page by remember{mutableIntStateOf(0)}
+    var page by androidx.compose.runtime.saveable.rememberSaveable{mutableIntStateOf(-1)}
+    val categories=listOf(
+        Triple(Icons.Default.Brush,"Personalização","Tema, cores, fonte e modo Ambient"),
+        Triple(Icons.Default.PlayArrow,"Em reprodução","Capa, avaliação e posição na fila"),
+        Triple(Icons.Default.VerticalAlignBottom,"Miniplayer","Progresso, capa e artista"),
+        Triple(Icons.Default.PhotoLibrary,"Interface","Biblioteca, lista e rolagem rápida"),
+        Triple(Icons.Default.Headphones,"Áudio","Crossfade, curva de volume e equalizador"),
+        Triple(Icons.Default.Album,"Metadados","Escaneamento, capas e edições locais"),
+        Triple(Icons.Default.Notifications,"Notificações","Progresso da busca e controles de mídia"),
+        Triple(Icons.Default.Shield,"Permissões","Músicas, notificações e instalação"),
+        Triple(Icons.Default.SystemUpdate,"Atualizações","Versão instalada e downloads do GitHub"),
+        Triple(Icons.Default.Help,"Perguntas frequentes","Reprodução, playlists e biblioteca")
+    )
+    val indexState=rememberLazyListState()
+    fun back(){if(page<0)close() else page=if(page==10)4 else -1}
+    BackHandler{back()}
     var change by remember{mutableIntStateOf(0)}
     val values=remember(style,change){p.all}
     fun update(k:String,v:Any){
@@ -80,10 +95,28 @@ fun Style.typography():Typography{
             names.forEachIndexed{i,n->FilterChip(selected=(values[k]?:0)==i,onClick={update(k,i)},label={Text(n)})}
         }
     }
-    Column(Modifier.fillMaxWidth().navigationBarsPadding()){
-        ScrollableTabRow(page,edgePadding=0.dp,containerColor=Color.Transparent){listOf("Músicas","Interface","Permissões","Atualizar").forEachIndexed{i,t->Tab(page==i,{page=i},text={Text(t)})}}
-        key(page){Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal=20.dp,vertical=12.dp)){
-            if(page==0){
+    Surface(Modifier.fillMaxSize(),color=lerp(style.base,Color.White,.095f),contentColor=Color.White){
+    Column(Modifier.fillMaxSize().safeDrawingPadding()){
+        Row(Modifier.fillMaxWidth().background(lerp(style.base,Color.White,.05f)).heightIn(min=58.dp).padding(horizontal=6.dp),verticalAlignment=Alignment.CenterVertically){
+            Action(Icons.Default.ArrowBack,"Voltar",::back)
+            Text(if(page==10)"Equalizador" else categories.getOrNull(page)?.second?:"Configurações",Modifier.padding(start=10.dp),fontSize=21.sp,fontWeight=FontWeight.Medium)
+        }
+        if(page<0)LazyColumn(Modifier.fillMaxSize(),state=indexState,contentPadding=PaddingValues(bottom=22.dp)){
+            itemsIndexed(categories){i,item->
+                if(i==0||i==8)Text(if(i==0)"Categorias" else "Sobre",Modifier.padding(start=16.dp,top=16.dp,bottom=5.dp),fontSize=14.sp,fontWeight=FontWeight.Bold,color=style.color)
+                Row(Modifier.fillMaxWidth().clickable{page=i}.heightIn(min=74.dp).padding(horizontal=16.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
+                    Box(Modifier.size(44.dp).background(Color.White.copy(alpha=.06f),CircleShape),contentAlignment=Alignment.Center){Icon(item.first,null,Modifier.size(23.dp))}
+                    Column(Modifier.weight(1f).padding(start=16.dp)){
+                        Text(item.second,fontSize=17.sp,fontWeight=FontWeight.Medium)
+                        Text(item.third,Modifier.padding(top=3.dp),fontSize=14.sp,lineHeight=18.sp,color=gray)
+                    }
+                }
+            }
+        }else if(page==10)EqualizerPanel()
+        else key(page){Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=20.dp,vertical=16.dp)){
+            if(page==4){
+                Option(Icons.Default.Tune,"Equalizador e efeitos sonoros"){page=10}
+                HorizontalDivider()
                 toggle("Crossfade","fade")
                 Text("Misture o fim de uma faixa com o início da próxima. A transição automática usa mais bateria.",color=gray,fontSize=13.sp)
                 if(p.getBoolean("fade",false)){
@@ -91,15 +124,43 @@ fun Style.typography():Typography{
                     toggle("Preservar álbuns contínuos","sameAlbum")
                     choices("Curva de volume","curve",listOf("Potência constante","Linear"))
                 }
-                HorizontalDivider(Modifier.padding(vertical=14.dp))
+            }else if(page==5){
                 Option(Icons.Default.Refresh,"Escanear músicas",scan)
                 Option(Icons.Default.Restore,"Resetar metadados",reset)
                 Text("A leitura normal mantém suas edições. O reset volta a usar os dados dos arquivos.",color=gray,fontSize=13.sp)
+            }else if(page==6){
                 toggle("Mostrar progresso na notificação","scanNote",true)
                 if(!ctx.getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled()){
                     TextButton({ctx.startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,ctx.packageName))}){Text("Permitir notificações no Android")}
                 }
-            }else if(page==2){PermissionList()}else if(page==3){UpdatePage()}else{
+                Text("A notificação de mídia acompanha a reprodução. O Android controla a exibição na tela de bloqueio.",color=gray)
+                TextButton({ctx.startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,ctx.packageName))}){Text("Notificações do Android")}
+            }else if(page==7){PermissionList()}else if(page==8){UpdatePage()}
+            else if(page==1){
+                toggle("Preencher capas quadradas","uiCrop")
+                toggle("Mostrar estrelas de avaliação","uiStars",true)
+                toggle("Mostrar posição na fila","uiCounter",true)
+            }else if(page==2){
+                toggle("Barra de progresso arrastável","uiSeekBar",true)
+                toggle("Mostrar capa","uiMiniCover",true)
+                toggle("Mostrar artista","uiMiniArtist",true)
+                Text("Deslize o miniplayer para cima para abrir o modo foco ou para os lados para trocar de faixa.",color=gray)
+            }else if(page==3){
+                toggle("Visualização em grade","uiGrid")
+                if(!style.grid)toggle("Lista compacta","uiCompact")
+                toggle("Exibir duração","uiDuration")
+                toggle("Mostrar os três pontos","uiDots",true)
+                toggle("Cantos arredondados","uiRounded")
+                toggle("Rolagem rápida","uiFast",true)
+                toggle("Ocultar faixas com menos de 30 s","uiShort")
+                choices("Ação de clique","uiAction",listOf("Tocar","Enfileirar","Opções"))
+            }else if(page==9){
+                listOf("Como atualizar a biblioteca?" to "Puxe para baixo no início de uma aba. Confira o acesso às músicas em Permissões.",
+                    "Como criar uma playlist?" to "Abra Playlists, toque em Criar playlist e use o botão +. Para incluir várias faixas, abra Multisseleção no menu da Biblioteca.",
+                    "Como abrir o modo foco?" to "Toque no miniplayer ou arraste-o para cima. Para voltar às faixas, deslize para baixo.",
+                    "O reset altera os arquivos?" to "Não. O app relê os dados originais e remove as edições locais dos metadados. Letras, favoritas e histórico são mantidos."
+                ).forEach{(q,a)->Text(q,fontWeight=FontWeight.Bold);Text(a,Modifier.padding(top=5.dp,bottom=24.dp),color=gray)}
+            }else{
                 toggle("Modo Ambient","uiAmbient",true)
                 if(style.ambient){
                     bar("Intensidade","uiIntensity",43,10..65,"%")
@@ -114,12 +175,10 @@ fun Style.typography():Typography{
                     }}
                 }
                 choices("Fonte","uiFont",listOf("Sistema","Serifada","Mono","Cursiva"))
-                toggle("Lista compacta","uiCompact")
-                toggle("Preencher capas quadradas","uiCrop")
                 TextButton({val edit=p.edit();p.all.keys.filter{it.startsWith("ui")}.forEach{edit.remove(it)};edit.apply();change++}){Text("Restaurar aparência")}
             }
         }}
-    }
+    }}
 }
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable fun MiniSeek(song:Song,position:Long,p:MediaController){

@@ -88,8 +88,8 @@ import kotlin.math.*
             Action(Icons.Default.ChevronRight,"Próxima"){p.seekToNextMediaItem()}
             IconButton({repeatMode=(repeatMode+1)%3;p.repeatMode=repeatMode}){Icon(if(repeatMode==1)Icons.Default.RepeatOne else Icons.Default.Repeat,"Repetir",tint=if(repeatMode>0)coral else Color.White)}
         }
-        Text("${p.currentMediaItemIndex+1}/${p.mediaItemCount}",color=Color.LightGray,fontSize=11.sp)
-        Row{
+        if(LocalStyle.current.counter)Text("${p.currentMediaItemIndex+1}/${p.mediaItemCount}",color=Color.LightGray,fontSize=11.sp)
+        if(LocalStyle.current.stars)Row{
             (1..5).forEach{n->
                 Icon(Icons.Default.Star,"$n estrelas",Modifier.size(30.dp).clickable{
                     rating=if(rating==n)0 else n;prefs.edit().putInt("stars"+s.id,rating).apply()
