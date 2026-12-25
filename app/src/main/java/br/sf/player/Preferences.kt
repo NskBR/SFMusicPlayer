@@ -38,14 +38,14 @@ import kotlin.math.*
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.semantics.*
-data class Style(val theme:Int=0,val font:Int=0,val accent:Int=0,val ambient:Boolean=true,val intensity:Int=43,val blur:Int=35,val square:Boolean=false,val compact:Boolean=false,val motion:Boolean=true){
+data class Style(val theme:Int=0,val font:Int=0,val accent:Int=0,val ambient:Boolean=true,val intensity:Int=43,val blur:Int=35,val square:Boolean=false,val compact:Boolean=false,val motion:Boolean=true,val short:Boolean=false,val duration:Boolean=false,val dots:Boolean=true,val rounded:Boolean=false,val fast:Boolean=true,val grid:Boolean=false){
     val color get()=palette[accent]
     val base get()=listOf(Color.Black,Color(0xff17191d),Color(0xff101a2b),Color(0xff241719))[theme]
     val family get()=listOf(FontFamily.SansSerif,FontFamily.Serif,FontFamily.Monospace,FontFamily.Cursive)[font]
 }
 val palette=listOf(Color(0xffff684c),Color(0xffffa120),Color(0xff5de4bd),Color(0xff89c5ff),Color(0xffceb1ff),Color.White)
 val LocalStyle=staticCompositionLocalOf{Style()}
-fun SharedPreferences.style()=Style(getInt("uiTheme",0),getInt("uiFont",0),getInt("uiAccent",0),getBoolean("uiAmbient",true),getInt("uiIntensity",43),getInt("uiBlur",35),getBoolean("uiCrop",false),getBoolean("uiCompact",false),getBoolean("uiMotion",true))
+fun SharedPreferences.style()=Style(getInt("uiTheme",0),getInt("uiFont",0),getInt("uiAccent",0),getBoolean("uiAmbient",true),getInt("uiIntensity",43),getInt("uiBlur",35),getBoolean("uiCrop",false),getBoolean("uiCompact",false),getBoolean("uiMotion",true),getBoolean("uiShort",false),getBoolean("uiDuration",false),getBoolean("uiDots",true),getBoolean("uiRounded",false),getBoolean("uiFast",true),getBoolean("uiGrid",false))
 fun Style.typography():Typography{
     val t=Typography()
     fun TextStyle.f()=copy(fontFamily=family)
@@ -167,5 +167,42 @@ fun Style.typography():Typography{
             }
         }
         Text("Para liberar a biblioteca, abra Permissões nos detalhes do app e autorize o acesso a músicas e áudio. Notificações e instalação de atualizações são opcionais.",color=gray,fontSize=14.sp)
+    }
+}
+
+
+@Composable fun LibraryMenu(show:(String)->Unit,scan:()->Unit){
+    var sub by remember{mutableIntStateOf(0)}
+    val p=LocalContext.current.prefs
+    val style=LocalStyle.current
+    androidx.compose.ui.window.Popup(alignment=Alignment.TopEnd,offset=IntOffset(0,with(LocalDensity.current){74.dp.roundToPx()}),onDismissRequest={show("")},properties=androidx.compose.ui.window.PopupProperties(focusable=true)){
+        Column(Modifier.width(273.dp).heightIn(max=(LocalConfiguration.current.screenHeightDp-120).coerceAtLeast(260).dp).background(Color(0xff292929),RoundedCornerShape(8.dp)).verticalScroll(rememberScrollState())){
+            @Composable fun entry(t:String,on:Boolean?=null,arrow:Boolean=false,click:()->Unit){
+                Row(Modifier.fillMaxWidth().clickable(onClick=click).padding(horizontal=16.dp).heightIn(min=47.dp),verticalAlignment=Alignment.CenterVertically){
+                    Text(t,Modifier.weight(1f),color=Color.White,fontFamily=style.family)
+                    if(arrow)Icon(Icons.Default.ChevronRight,null,tint=Color.White)
+                    if(on!=null)Checkbox(on,null)
+                }
+            }
+            if(sub!=0){
+                entry("‹  Voltar"){sub=0}
+                if(sub==1)listOf("Lista","Lista compacta","Grade").forEachIndexed{i,t->
+                    entry(t,if(i==2)style.grid else !style.grid&&style.compact==(i==1)){p.edit().putBoolean("uiCompact",i==1).putBoolean("uiGrid",i==2).apply();show("")}
+                }else listOf("Reproduzir","Enfileirar","Abrir opções").forEachIndexed{i,t->
+                    entry(t,p.getInt("uiAction",0)==i){p.edit().putInt("uiAction",i).apply();show("")}
+                }
+            }else{
+                entry("Ver faixas como…",arrow=true){sub=1}
+                entry("Ação de clique",arrow=true){sub=2}
+                entry("Ocultar faixas curtas (< 30 s)",style.short){p.edit().putBoolean("uiShort",!style.short).apply()}
+                entry("Exibir duração",style.duration){p.edit().putBoolean("uiDuration",!style.duration).apply()}
+                entry("Mostrar os três pontos",style.dots){p.edit().putBoolean("uiDots",!style.dots).apply()}
+                entry("Cantos arredondados",style.rounded){p.edit().putBoolean("uiRounded",!style.rounded).apply()}
+                entry("Rolagem rápida",style.fast){p.edit().putBoolean("uiFast",!style.fast).apply()}
+                entry("Escanear músicas"){scan()}
+                entry("Multisseleção"){show("multi")}
+                entry("Configurações"){show("settings")}
+            }
+        }
     }
 }

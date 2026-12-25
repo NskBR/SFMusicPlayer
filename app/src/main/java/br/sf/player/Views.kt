@@ -51,7 +51,7 @@ import kotlin.math.*
 }
 @Composable fun Cover(s:Song,m:Modifier=Modifier.size(48.dp),art:Art?=artwork(s)){
     val bitmap=art?.bitmap
-    Box(m.clip(RoundedCornerShape(1.dp)).background(Color.Black),contentAlignment=Alignment.Center){
+    Box(m.clip(RoundedCornerShape(if(LocalStyle.current.rounded)9.dp else 1.dp)).background(Color.Black),contentAlignment=Alignment.Center){
         if(bitmap!=null)Image(bitmap.asImageBitmap(),s.album,Modifier.fillMaxSize(),contentScale=if(LocalStyle.current.square)ContentScale.Crop else ContentScale.Fit)
         else Icon(Icons.Default.MusicNote,null,Modifier.fillMaxSize(.42f),tint=Color(0xffc4a6a1))
     }
@@ -63,15 +63,20 @@ import kotlin.math.*
         Text(s.artist,fontSize=13.sp,fontWeight=if(active)FontWeight.Bold else FontWeight.Normal,color=if(active)Color.White else gray,maxLines=1,overflow=TextOverflow.Ellipsis)
     }
 }
+@OptIn(ExperimentalFoundationApi::class)
 @Composable fun Track(s:Song,play:()->Unit,more:()->Unit){
-    Row(Modifier.fillMaxWidth().clickable(onClick=play).padding(start=8.dp,top=6.dp,bottom=6.dp),verticalAlignment=Alignment.CenterVertically){
+    Row(Modifier.fillMaxWidth().combinedClickable(onClick=play,onLongClick=more).padding(start=8.dp,top=6.dp,bottom=6.dp),verticalAlignment=Alignment.CenterVertically){
         Cover(s,Modifier.size(if(LocalStyle.current.compact)40.dp else 53.dp));Description(s,Modifier.weight(1f))
-        Action(Icons.Default.MoreVert,"Opções de "+s.title,more)
+        if(LocalStyle.current.duration)Text(clock(s.ms),color=gray,fontSize=12.sp)
+        if(LocalStyle.current.dots)Action(Icons.Default.MoreVert,"Opções de "+s.title,more)
     }
 }
+@OptIn(ExperimentalFoundationApi::class)
 @Composable fun Tracks(list:List<Song>,play:(Song,List<Song>)->Unit,more:(Song)->Unit,random:((List<Song>)->Unit)?=null){
     var descending by remember{mutableStateOf(false)}
     val sorted=remember(list,descending){if(descending)list.reversed() else list}
+    val grid=LocalStyle.current.grid
+    val fast=LocalStyle.current.fast
     val state=rememberLazyListState()
     val scope=rememberCoroutineScope()
     val alphabet="#ABCDEFGHIJKLMNOPQRSTUVWXYZ"
@@ -81,7 +86,7 @@ import kotlin.math.*
     Box(Modifier.fillMaxSize()){
         if(list.isEmpty())Text("Nenhuma faixa aqui",Modifier.padding(24.dp))
         else {
-            LazyColumn(Modifier.fillMaxSize().padding(end=16.dp),state){
+            LazyColumn(Modifier.fillMaxSize().padding(end=if(fast)16.dp else 0.dp),state){
                 if(random!=null)item{
                     Row(Modifier.fillMaxWidth().height(62.dp).clickable{random(sorted)}.padding(start=24.dp),verticalAlignment=Alignment.CenterVertically){
                         Icon(Icons.Default.Shuffle,null)
@@ -89,16 +94,28 @@ import kotlin.math.*
                         Action(Icons.Default.Sort,"Inverter ordem"){descending=!descending;scope.launch{state.scrollToItem(0)}}
                     }
                 }
-                items(sorted,key={it.id}){s->Track(s,{play(s,sorted)},{more(s)})}
+                if(grid)items(sorted.chunked(2)){row->
+                    Row(Modifier.padding(6.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                        row.forEach{s->Column(Modifier.weight(1f).combinedClickable(onClick={play(s,sorted)},onLongClick={more(s)})){
+                            Cover(s,Modifier.fillMaxWidth().aspectRatio(1f))
+                            Row(verticalAlignment=Alignment.CenterVertically){
+                                Text(s.title,Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis)
+                                if(LocalStyle.current.dots)Action(Icons.Default.MoreVert,"Opções"){more(s)}
+                            }
+                            Text(s.artist+if(LocalStyle.current.duration)" · "+clock(s.ms) else "",color=gray,fontSize=12.sp,maxLines=1)
+                        }}
+                        if(row.size==1)Spacer(Modifier.weight(1f))
+                    }
+                }else items(sorted,key={it.id}){s->Track(s,{play(s,sorted)},{more(s)})}
             }
-            Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(24.dp).pointerInput(indices){
+            if(fast)Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(24.dp).pointerInput(indices,grid){
                 awaitEachGesture{
                     val down=awaitFirstDown()
                     down.consume()
                     fun jump(y:Float){
                         val step=(y/size.height*alphabet.length).toInt().coerceIn(0,alphabet.lastIndex)
                         val index=if(descending)alphabet.lastIndex-step else step
-                        if(index!=letter){letter=index;scope.launch{state.scrollToItem(if(step==0)0 else indices[index]+(if(random!=null)1 else 0))}}
+                        if(index!=letter){letter=index;scope.launch{state.scrollToItem(if(step==0)0 else indices[index]/(if(grid)2 else 1)+(if(random!=null)1 else 0))}}
                     }
                     jump(down.position.y)
                     try{
@@ -115,7 +132,7 @@ import kotlin.math.*
                 }else Canvas(Modifier.fillMaxSize()){
                     if(!state.canScrollForward&&!state.canScrollBackward)return@Canvas
                     val h=size.height*.09f
-                    val fraction=state.firstVisibleItemIndex.toFloat()/(list.size-state.layoutInfo.visibleItemsInfo.size).coerceAtLeast(1)
+                    val fraction=state.firstVisibleItemIndex.toFloat()/((if(grid)(list.size+1)/2 else list.size)-state.layoutInfo.visibleItemsInfo.size).coerceAtLeast(1)
                     drawLine(Color(0xffff9000),androidx.compose.ui.geometry.Offset(size.width/2,(size.height-h)*fraction),androidx.compose.ui.geometry.Offset(size.width/2,(size.height-h)*fraction+h),5.dp.toPx(),StrokeCap.Round)
                 }
             }

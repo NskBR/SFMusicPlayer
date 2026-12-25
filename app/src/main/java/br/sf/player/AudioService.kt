@@ -67,7 +67,7 @@ class AudioService: MediaSessionService(), SharedPreferences.OnSharedPreferenceC
         }
         val left=exo.duration-exo.currentPosition
         val next=exo.nextMediaItemIndex
-        if(!exo.isPlaying||left<=0||next<0||exo.duration<2500){
+        if(!exo.isPlaying||next<0||exo.duration<2500){
             if(active!=null)stopFade()
             return
         }
@@ -99,6 +99,13 @@ class AudioService: MediaSessionService(), SharedPreferences.OnSharedPreferenceC
             if(left<300)return
             window=left
             active.play()
+        }
+        if(left<=180&&active.isPlaying){
+            handingOff=true
+            active.volume=1f
+            exo.volume=0f
+            exo.seekTo(destination,active.currentPosition)
+            return
         }
         val x=(1f-left.toFloat()/window.coerceAtLeast(1)).coerceIn(0f,1f)
         if(prefs.getInt("curve",0)==0){
@@ -154,7 +161,7 @@ class AudioService: MediaSessionService(), SharedPreferences.OnSharedPreferenceC
             override fun onMediaItemTransition(item:MediaItem?, reason:Int){
                 accrue()
                 val b=incoming
-                if(b!=null){
+                if(b!=null&&!handingOff){
                     if(reason==Player.MEDIA_ITEM_TRANSITION_REASON_AUTO&&destination==exo.currentMediaItemIndex&&b.isPlaying&&b.currentMediaItem?.mediaId==item?.mediaId){
                         handingOff=true
                         exo.volume=0f;b.volume=1f

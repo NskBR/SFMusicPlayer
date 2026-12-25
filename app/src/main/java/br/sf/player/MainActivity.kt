@@ -92,6 +92,7 @@ class MainActivity:ComponentActivity(){
         var songs by remember{mutableStateOf(emptyList<Song>())}
         var message by remember{mutableStateOf("Lendo biblioteca…")}
         var playlists by remember{mutableStateOf(prefs.getStringSet("lists",emptySet()).orEmpty())}
+        var multiple by remember{mutableStateOf(emptyList<String>())}
         var listVersion by remember{mutableIntStateOf(0)}
         val deleteLauncher=rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()){refresh++}
         var eqPage by remember{mutableStateOf(false)}
@@ -171,7 +172,14 @@ class MainActivity:ComponentActivity(){
         }
         fun toggle(){if(p.isPlaying)p.pause() else {if(p.playbackState==Player.STATE_ENDED)p.seekTo(0);p.prepare();p.play()}}
         fun fav(s:Song){favorites=if(s.id in favorites)favorites-s.id else favorites+s.id;prefs.edit().putStringSet("fav",favorites).apply()}
-        fun opts(s:Song){target=s;modal="options"}
+        fun opts(s:Song){target=s;multiple=emptyList();modal="options"}
+        fun choose(s:Song,list:List<Song>){
+            when(prefs.getInt("uiAction",0)){
+                1->{p.addMediaItem(s.item());p.prepare();toast("Adicionada à fila")}
+                2->opts(s)
+                else->play(s,list)
+            }
+        }
         BackHandler(eqPage||focus||group!=null||search!=null||pager.currentPage!=0||drawer.isOpen){
             when{
                 drawer.isOpen->scope.launch{drawer.close()}
@@ -233,15 +241,15 @@ class MainActivity:ComponentActivity(){
                         if(songs.isEmpty())Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())){Text(message,Modifier.padding(24.dp))}
                         else if(group!=null||search!=null){
                             val list=group?.second?:songs.filter{(it.title+" "+it.artist+" "+it.album).simple().contains(search.orEmpty().simple())}
-                            Tracks(list,::play,::opts)
+                            Tracks(list,::choose,::opts)
                         }else HorizontalPager(pager,Modifier.fillMaxSize(),key={it}){i->
                             when(i){
                                 0->Home(songs,revision,::play,::randomPlay,{title,items->group=title to items})
-                                1->Tracks(songs,::play,::opts,::randomPlay)
+                                1->Tracks(if(LocalStyle.current.short)songs.filter{it.ms>=30000} else songs,::choose,::opts,::randomPlay)
+                                5->PlaylistPage(playlists,favorites,songs,listVersion,{names->playlists=names;listVersion++;prefs.edit().putStringSet("lists",names).apply()},::play,::randomPlay,::opts)
                                 else->{
                                     val groups=remember(songs,i,favorites,playlists,listVersion){
-                                        if(i==5)mapOf("Favoritas" to songs.filter{it.id in favorites})+playlists.associateWith{n->prefs.getString("list:$n","").orEmpty().split(",").mapNotNull{byId[it]}}
-                                        else songs.groupBy{when(i){4->it.album;3->it.artist;2->it.folder;else->it.genre}}.toSortedMap()
+                                        songs.groupBy{when(i){4->it.album;3->it.artist;2->it.folder;else->it.genre}}.toSortedMap()
                                     }
                                     Groups(groups,i==4){title,items->group=title to items}
                                 }
@@ -279,7 +287,9 @@ class MainActivity:ComponentActivity(){
             }
         }
         }
-        if(modal=="options")target?.let{s->
+        if(modal=="library")LibraryMenu({modal=it},{modal="";scan()})
+        else if(modal=="multi")PickSongs(songs,emptySet(),{modal=""}){ids->multiple=ids;target=byId[ids.first()];modal="lists"}
+        else if(modal=="options")target?.let{s->
             androidx.compose.ui.window.Popup(alignment=Alignment.CenterEnd,onDismissRequest={modal=""},properties=androidx.compose.ui.window.PopupProperties(focusable=true)){
                 Column(Modifier.width(219.dp).heightIn(max=530.dp).background(Color(0xff292929),RoundedCornerShape(9.dp)).verticalScroll(rememberScrollState())){
                     listOf("Reproduzir","Reproduzir a seguir","Enfileirar",if(s.id in favorites)"Remover dos favoritos" else "Adicionar aos favoritos","Álbum","Artista","Adicionar à playlist","Editar música","Excluir","Compartilhar","Resetar metadados").forEachIndexed{i,t->
@@ -310,12 +320,6 @@ class MainActivity:ComponentActivity(){
                 }} else if(modal=="reset")AlertDialog(onDismissRequest={modal=""},title={Text("Resetar metadados?")},text={Text("Remover edições locais de "+(resetSong?.title?:"todas as faixas")+" e reler os arquivos? O histórico e os favoritos serão preservados.")},confirmButton={TextButton({modal="";scan(true)}){Text("Resetar")}},dismissButton={TextButton({modal=""}){Text("Cancelar")}}) else if(modal.isNotEmpty())ModalBottomSheet(sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true),onDismissRequest={modal=""},containerColor=Color(0xff171717)){
             when(modal){
                 "settings"->PreferencesPage({modal="";scan()},{resetSong=null;modal="reset"})
-                "library"->{
-                    Option(Icons.Default.Settings,"Configurações"){modal="settings"}
-                    Option(Icons.Default.Shuffle,"Reprodução aleatória"){modal="";randomPlay(songs)}
-                    Option(Icons.Default.Tune,"Equalizador"){eqPage=true;search=null;group=null;modal=""}
-                    Option(Icons.Default.Refresh,"Atualizar biblioteca"){modal="";scan()}
-                }
                 "stats"->{
                     Heading("Estatísticas")
                     listOf("Faixas" to songs.size.toString(),"Ouvido neste mês" to hours(prefs.getLong("month"+YearMonth.now(),0)),"Desde sempre" to hours(prefs.getLong("total",0)),"Reproduções" to prefs.getInt("plays",0).toString()).forEach{(label,value)->
@@ -323,15 +327,20 @@ class MainActivity:ComponentActivity(){
                     }
                 }
 
-                "queue"->Queue(p,order,byId){modal=""}
+                "queue"->{
+                    if(order.isNotEmpty())Option(Icons.Default.PlaylistAdd,"Salvar fila como playlist"){
+                        multiple=order;target=order.firstNotNullOfOrNull{byId[it]};modal=if(target==null)"" else "lists"
+                    }
+                    Queue(p,order,byId){modal=""}
+                }
                 "lists"->target?.let{s->
                     var name by remember{mutableStateOf("")}
                     fun add(n:String){
                         val key="list:$n"
                         playlists=playlists+n
-                        val ids=prefs.getString(key,"").orEmpty().split(",").filter{it.isNotBlank()}+s.id
+                        val ids=prefs.getString(key,"").orEmpty().split(",").filter{it.isNotBlank()}+multiple.ifEmpty{listOf(s.id)}
                         prefs.edit().putStringSet("lists",playlists).putString(key,ids.distinct().joinToString(",")).apply()
-                        listVersion++;modal="";toast("Adicionada a $n")
+                        listVersion++;multiple=emptyList();modal="";toast("Playlist atualizada")
                     }
                     Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp).imePadding()){
                         OutlinedTextField(name,{name=it},label={Text("Nome da playlist")},singleLine=true)
