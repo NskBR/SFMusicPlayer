@@ -63,7 +63,7 @@ object LibraryScan {
                 last=now
                 val line=if(finish)"$count músicas encontradas · $failed falhas" else if(total==0)folder else "$folder · $total encontradas · $count lidas"
                 status=line
-                val note=Notification.Builder(app,"scan").setSmallIcon(android.R.drawable.ic_menu_search)
+                val note=Notification.Builder(app,"scan").setSmallIcon(R.drawable.ic_status)
                     .setContentTitle(if(finish)"Biblioteca atualizada" else "Buscando músicas")
                     .setContentText(line).setStyle(Notification.BigTextStyle().bigText(line)).setOnlyAlertOnce(true)
                     .setOngoing(!finish).setProgress(if(finish)0 else total,if(finish)0 else count,!finish&&total==0)

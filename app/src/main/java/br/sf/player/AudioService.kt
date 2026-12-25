@@ -147,6 +147,7 @@ class AudioService: MediaSessionService(), SharedPreferences.OnSharedPreferenceC
     }
     override fun onCreate(){
         super.onCreate()
+        setMediaNotificationProvider(DefaultMediaNotificationProvider(this).apply{setSmallIcon(R.drawable.ic_status)})
         mixer.read(prefs)
         exo=ExoPlayer.Builder(this,MixerFactory(this,mixer)).setAudioAttributes(AudioAttributes.DEFAULT,true)
             .setWakeMode(C.WAKE_MODE_LOCAL).setHandleAudioBecomingNoisy(true).build()

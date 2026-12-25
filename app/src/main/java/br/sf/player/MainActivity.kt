@@ -68,7 +68,7 @@ class MainActivity:ComponentActivity(){
                     val allowed=remember(refresh){checkSelfPermission(permission)==0}
                     val p=controller
                     if(!allowed)Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(28.dp),Arrangement.Center){
-                        Icon(Icons.Default.GraphicEq,null,Modifier.size(56.dp),tint=coral)
+                        Image(androidx.compose.ui.res.painterResource(R.drawable.icon),null,Modifier.size(76.dp))
                         Text("SFMusicPlayer",fontSize=30.sp,fontWeight=FontWeight.Bold)
                         Text("Permita o acesso às músicas deste aparelho para montar sua biblioteca offline.",Modifier.padding(vertical=20.dp))
                         Button(onClick={request.launch(permission)}){Text("Permitir acesso")}
@@ -195,7 +195,7 @@ class MainActivity:ComponentActivity(){
                 val top=remember(songs,revision){songs.filter{prefs.getInt("n"+it.id,0)>0}.sortedByDescending{prefs.getInt("n"+it.id,0)}.take(12)}
                 LazyColumn{
                     item{
-                        Text("SFMusicPlayer",Modifier.padding(32.dp),fontSize=21.sp,fontWeight=FontWeight.Bold)
+                        Row(Modifier.padding(horizontal=18.dp,vertical=28.dp),verticalAlignment=Alignment.CenterVertically){Image(androidx.compose.ui.res.painterResource(R.drawable.icon),null,Modifier.size(42.dp));Text("SFMusicPlayer",Modifier.padding(start=8.dp),fontSize=19.sp,fontWeight=FontWeight.Bold)}
                         Text("NAVEGAÇÃO",Modifier.padding(start=24.dp,bottom=8.dp),color=orange,fontSize=14.sp)
                     }
                     itemsIndexed(listOf("Biblioteca","Playlists","Equalizador","Descobrir","Estatísticas","Configurações","Atualizar biblioteca")){i,label->
