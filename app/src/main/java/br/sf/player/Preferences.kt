@@ -133,6 +133,12 @@ fun Style.typography():Typography{
                 if(!ctx.getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled()){
                     TextButton({ctx.startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,ctx.packageName))}){Text("Permitir notificações no Android")}
                 }
+                val manager=ctx.getSystemService(android.app.NotificationManager::class.java)
+                if(manager.getNotificationChannel(LibraryScan.CHANNEL)!=null){
+                    TextButton({ctx.startActivity(Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,ctx.packageName).putExtra(android.provider.Settings.EXTRA_CHANNEL_ID,LibraryScan.CHANNEL))}){
+                        Text(if(LibraryScan.channelBlocked(ctx))"Ativar notificações de busca" else "Configurar canal de escaneamento")
+                    }
+                }
                 Text("A notificação de mídia acompanha a reprodução. O Android controla a exibição na tela de bloqueio.",color=gray)
                 TextButton({ctx.startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,ctx.packageName))}){Text("Notificações do Android")}
             }else if(page==7){PermissionList()}else if(page==8){UpdatePage()}
@@ -209,7 +215,7 @@ fun Style.typography():Typography{
     fun details()=ctx.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,uri))
     key(revision){
         val access=ctx.checkSelfPermission(if(Build.VERSION.SDK_INT>=33)"android.permission.READ_MEDIA_AUDIO" else "android.permission.READ_EXTERNAL_STORAGE")==0
-        val notify=ctx.getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled()
+        val notify=ctx.getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled()&&!LibraryScan.channelBlocked(ctx)
         val install=ctx.packageManager.canRequestPackageInstalls()
         listOf("Músicas e áudio" to access,"Notificações" to notify,"Instalar atualizações" to install).forEachIndexed{i,(t,enabled)->
             Row(Modifier.fillMaxWidth().clickable{

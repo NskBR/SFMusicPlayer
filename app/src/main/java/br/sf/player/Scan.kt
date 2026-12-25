@@ -47,28 +47,62 @@ import java.util.concurrent.TimeUnit
 object LibraryScan {
     var status by mutableStateOf("")
     var generation by mutableIntStateOf(0)
+    private var completion:Job?=null
+    const val CHANNEL="scan"
+    const val ID=378
+    fun channelBlocked(ctx:Context)=ctx.getSystemService(NotificationManager::class.java).getNotificationChannel(CHANNEL)?.importance==NotificationManager.IMPORTANCE_NONE
     val scope=CoroutineScope(SupervisorJob()+Dispatchers.Main)
     fun start(ctx:Context,reset:Boolean=false,only:Song?=null){
         if(status.isNotEmpty())return
         val app=ctx.applicationContext
         val nm=app.getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel("scan","Atualização da biblioteca",NotificationManager.IMPORTANCE_LOW))
+        nm.createNotificationChannel(NotificationChannel(CHANNEL,"Escaneamento de músicas",NotificationManager.IMPORTANCE_DEFAULT).apply{
+            description="Pasta, progresso e resultado das buscas por músicas"
+            setSound(null,null);enableVibration(false);setShowBadge(false)
+        })
+        completion?.cancel()
+        val enabled=app.prefs.getBoolean("scanNote",true)&&nm.areNotificationsEnabled()&&!channelBlocked(app)
+        val openApp=android.app.PendingIntent.getActivity(app,ID,Intent(app,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE)
+        val started=SystemClock.elapsedRealtime()
         status="Procurando músicas…"
         scope.launch{
             var last=0L
             var failed=0
             fun notifyScan(folder:String,count:Int,total:Int,finish:Boolean=false){
-                val now=SystemClock.elapsedRealtime()
-                if(!finish&&last!=0L&&now-last<400&&total==0)return
-                last=now
-                val line=if(finish)"$count músicas encontradas · $failed falhas" else if(total==0)folder else "$folder · $total encontradas · $count lidas"
+                last=SystemClock.elapsedRealtime()
+                val line=when{
+                    finish->"$total músicas encontradas · $failed falhas"
+                    total==0->folder
+                    else->"$folder · $count de $total faixas lidas"
+                }
                 status=line
-                val note=Notification.Builder(app,"scan").setSmallIcon(R.drawable.ic_status)
-                    .setContentTitle(if(finish)"Biblioteca atualizada" else "Buscando músicas")
-                    .setContentText(line).setStyle(Notification.BigTextStyle().bigText(line)).setOnlyAlertOnce(true)
-                    .setOngoing(!finish).setProgress(if(finish)0 else total,if(finish)0 else count,!finish&&total==0)
-                if(finish)note.setTimeoutAfter(6000)
-                if(app.prefs.getBoolean("scanNote",true))runCatching{nm.notify(378,note.build())}
+                if(!enabled)return
+                val details=if(total>0&&!finish)"Pasta: $folder\n$total músicas encontradas · $count lidas" else line
+                fun post(done:Boolean){
+                    val note=Notification.Builder(app,CHANNEL)
+                        .setSmallIcon(R.drawable.ic_status).setContentIntent(openApp)
+                        .setCategory(Notification.CATEGORY_PROGRESS)
+                        .setVisibility(Notification.VISIBILITY_PRIVATE)
+                        .setContentTitle(if(done)"Biblioteca atualizada" else if(finish)"Escaneamento de músicas concluído" else "Escaneando músicas…")
+                        .setContentText(line).setStyle(Notification.BigTextStyle().bigText(details))
+                        .setOnlyAlertOnce(true).setOngoing(!finish).setAutoCancel(finish)
+                        .setShowWhen(false).setColor(0xffff6935.toInt())
+                    if(!done)note.setProgress(total,count,total==0&&!finish)
+                    if(finish)note.setTimeoutAfter(7500) else note.setTimeoutAfter(90000)
+                    runCatching{nm.notify(ID,note.build())}
+                }
+                if(!finish)post(false)
+                else{
+                    val remaining=3000L-(SystemClock.elapsedRealtime()-started)
+                    if(remaining>0){
+                        completion=scope.launch{
+                            val initial=minOf(1250L,remaining)
+                            delay(initial)
+                            if(remaining>initial){post(false);delay(remaining-initial)}
+                            post(true)
+                        }
+                    }else post(true)
+                }
             }
             try{
                 notifyScan("Consultando o armazenamento",0,0)
@@ -79,6 +113,7 @@ object LibraryScan {
                     for(name in listOf("Music","Download","Podcasts","Audiobooks")){
                         val dir=File(root,name)
                         if(!dir.isDirectory)continue
+                        if(SystemClock.elapsedRealtime()-last>=450)withContext(Dispatchers.Main){notifyScan("$name · ${paths.size} arquivos encontrados",0,0)}
                         dir.walkTopDown().onEnter{!it.isHidden&&!File(it,".nomedia").exists()}.forEach{
                             if(it.isFile&&it.extension.lowercase() in formats)paths.add(it.absolutePath)
                         }
@@ -88,7 +123,7 @@ object LibraryScan {
                         while(c.moveToNext())missing.remove(c.getString(0))
                     }
                     missing.chunked(50).forEach{batch->
-                        withContext(Dispatchers.Main){notifyScan(File(batch.first()).parentFile?.name.orEmpty(),0,0)}
+                        if(SystemClock.elapsedRealtime()-last>=450)withContext(Dispatchers.Main){notifyScan(File(batch.first()).parentFile?.name.orEmpty()+" · "+paths.size+" arquivos encontrados",0,0)}
                         val latch=CountDownLatch(batch.size)
                         MediaScannerConnection.scanFile(app,batch.toTypedArray(),null){_,_->latch.countDown()}
                         latch.await(8,TimeUnit.SECONDS)
@@ -117,9 +152,9 @@ object LibraryScan {
                 }
                 generation++
                 notifyScan("",songs.size,songs.size,true)
-                if(!nm.areNotificationsEnabled()||!app.prefs.getBoolean("scanNote",true))Toast.makeText(app,status,Toast.LENGTH_SHORT).show()
+                if(!enabled)Toast.makeText(app,status,Toast.LENGTH_SHORT).show()
             }catch(e:Exception){
-                nm.cancel(378)
+                nm.cancel(ID)
                 Toast.makeText(app,"Não foi possível concluir a leitura",Toast.LENGTH_LONG).show()
             }finally{status=""}
         }
