@@ -44,8 +44,8 @@ class AudioService: MediaSessionService(), SharedPreferences.OnSharedPreferenceC
     private var incoming:ExoPlayer?=null
     private var destination=-1
     private var sourceIndex=-1
-    private var manual=false
-    private var pendingList:List<MediaItem>?=null
+    private var tail:ExoPlayer?=null
+    private var tailGain=1f
     private var requestedAt=0L
     private lateinit var playbackListener:Player.Listener
     private var window=0L
@@ -53,8 +53,8 @@ class AudioService: MediaSessionService(), SharedPreferences.OnSharedPreferenceC
     private fun stopFade(){
         val b=incoming
         incoming=null
-        manual=false
-        pendingList=null
+        tail?.release()
+        tail=null
         destination=-1
         b?.release()
         exo.volume=1f
@@ -78,26 +78,21 @@ class AudioService: MediaSessionService(), SharedPreferences.OnSharedPreferenceC
             stopFade()
             return false
         }
-        if(incoming!=null)stopFade()
-        return runCatching{
-            val other=secondPlayer()
-            incoming=other
-            manual=true
-            pendingList=newList
-            destination=index
-            sourceIndex=exo.currentMediaItemIndex
-            requestedAt=SystemClock.elapsedRealtime()
-            other.volume=0f
-            other.setMediaItem(item)
-            other.prepare()
-            handler.removeCallbacks(fadeLoop)
-            handler.post(fadeLoop)
-            true
-        }.getOrElse{stopFade();false}
+        val gain=exo.volume
+        val list=newList?:List(exo.mediaItemCount){exo.getMediaItemAt(it)}
+        val player=runCatching{secondPlayer()}.getOrNull()?:return false
+        incoming?.release()
+        incoming=player
+        player.setMediaItems(list,index,0)
+        player.prepare()
+        beginMix(player,gain)
+        handler.removeCallbacks(fadeLoop)
+        handler.post(fadeLoop)
+        return true
     }
     private fun controls()=object:ForwardingPlayer(exo){
         fun skip(forward:Boolean){
-            val base=if(manual&&pendingList==null)destination else exo.currentMediaItemIndex
+            val base=exo.currentMediaItemIndex
             val mode=if(exo.repeatMode==Player.REPEAT_MODE_ONE)Player.REPEAT_MODE_OFF else exo.repeatMode
             val timeline=exo.currentTimeline
             if(timeline.isEmpty)return
@@ -125,68 +120,56 @@ class AudioService: MediaSessionService(), SharedPreferences.OnSharedPreferenceC
             exo.setMediaItems(mediaItems,startIndex,startPositionMs)
         }
     }
-    // Promote the already playing decoder. Never seek or reopen its current track.
-    private fun completeMix(active:ExoPlayer){
-        if(!active.isPlaying)return
-        val outgoing=exo
-        val list=pendingList?:List(outgoing.mediaItemCount){outgoing.getMediaItemAt(it)}
-        val index=destination
-        if(index !in list.indices||active.currentMediaItem?.mediaId!=list[index].mediaId){stopFade();return}
+    // The session switches at the start of the mix. Only the old audio remains.
+    private fun beginMix(active:ExoPlayer,gain:Float){
+        val old=exo
         accrue()
-        outgoing.removeListener(playbackListener)
+        last=0L
+        tail?.release()
+        tail=old
+        tailGain=gain
         incoming=null
-        pendingList=null
-        manual=false
-        destination=-1
-        outgoing.volume=0f
-        active.volume=1f
+        old.removeListener(playbackListener)
+        old.pauseAtEndOfMediaItems=true
+        old.setAudioAttributes(AudioAttributes.DEFAULT,false)
+        active.repeatMode=old.repeatMode
+        active.shuffleModeEnabled=old.shuffleModeEnabled
+        active.setAudioAttributes(AudioAttributes.DEFAULT,true)
         exo=active
         mixer=nextMixer
         nextMixer=Mixer()
-        try{
-            if(index>0)active.addMediaItems(0,list.subList(0,index))
-            if(index<list.lastIndex)active.addMediaItems(list.subList(index+1,list.size))
-            active.repeatMode=outgoing.repeatMode
-            active.shuffleModeEnabled=outgoing.shuffleModeEnabled
-            active.setAudioAttributes(AudioAttributes.DEFAULT,true)
-            current=active.currentMediaItem?.mediaId.orEmpty()
-            counted=false
-            active.addListener(playbackListener)
-            session.setPlayer(controls())
-            publishCover(active.currentMediaItem)
-            if(active.audioSessionId!=outgoing.audioSessionId)effects(active.audioSessionId)
-        }finally{outgoing.release()}
-    }
-    private fun levels(active:ExoPlayer,x:Float){
-        if(prefs.getInt("curve",0)==0){
-            active.volume=kotlin.math.sin(x*1.5707963f)
-            exo.volume=kotlin.math.cos(x*1.5707963f).coerceAtLeast(0f)
-        }else{active.volume=x;exo.volume=1-x}
+        requestedAt=SystemClock.elapsedRealtime()
+        window=minOf(prefs.getInt("fadeSec",4)*1000L,old.duration-old.currentPosition-50).coerceAtLeast(100)
+        current=active.currentMediaItem?.mediaId.orEmpty()
+        counted=false
+        active.addListener(playbackListener)
+        active.play()
+        session.setPlayer(controls())
+        publishCover(active.currentMediaItem)
+        if(active.audioSessionId>0&&active.audioSessionId!=old.audioSessionId)effects(active.audioSessionId)
     }
     private fun fadeStep(){
-        if(!prefs.getBoolean("fade",false)||!exo.playWhenReady||(!manual&&exo.repeatMode==Player.REPEAT_MODE_ONE)){
-            if(incoming!=null)stopFade()
+        if(!prefs.getBoolean("fade",false)||!exo.playWhenReady){
+            if(incoming!=null||tail!=null)stopFade()
+            return
+        }
+        tail?.let{old->
+            if(!old.isPlaying||exo.playerError!=null||SystemClock.elapsedRealtime()-requestedAt>window+5000){
+                stopFade();return
+            }
+            if(!exo.isPlaying)return
+            val length=minOf(window,(exo.duration.takeIf{it>0}?:24000L)/2).coerceAtLeast(1)
+            val x=(exo.currentPosition.toFloat()/length).coerceIn(0f,1f)
+            if(x>=1f){stopFade();return}
+            if(prefs.getInt("curve",0)==0){
+                exo.volume=kotlin.math.sin(x*1.5707963f)
+                old.volume=tailGain*kotlin.math.cos(x*1.5707963f).coerceAtLeast(0f)
+            }else{exo.volume=x;old.volume=tailGain*(1-x)}
             return
         }
         val active=incoming
         val left=exo.duration-exo.currentPosition
-        if(manual&&active!=null){
-            if(!exo.isPlaying||sourceIndex!=exo.currentMediaItemIndex||active.playerError!=null||
-                (pendingList==null&&(destination>=exo.mediaItemCount||exo.getMediaItemAt(destination).mediaId!=active.currentMediaItem?.mediaId))){
-                stopFade();return
-            }
-            if(active.playbackState!=Player.STATE_READY){
-                if(SystemClock.elapsedRealtime()-requestedAt>8000)stopFade()
-                return
-            }
-            if(!active.playWhenReady){
-                window=minOf(prefs.getInt("fadeSec",4)*1000L,left-200,(active.duration.takeIf{it>0}?:24000L)/2).coerceAtLeast(100)
-                active.play()
-            }
-            val progress=active.currentPosition.toFloat()/window.coerceAtLeast(1)
-            if(progress>=1f||left<=200)completeMix(active) else levels(active,progress.coerceIn(0f,1f))
-            return
-        }
+        if(exo.repeatMode==Player.REPEAT_MODE_ONE){if(active!=null)stopFade();return}
         val next=exo.nextMediaItemIndex
         if(!exo.isPlaying||next<0||exo.duration<2500){
             if(active!=null)stopFade()
@@ -211,22 +194,16 @@ class AudioService: MediaSessionService(), SharedPreferences.OnSharedPreferenceC
         }
         if(active.playbackState!=Player.STATE_READY)return
         val length=minOf(desired,active.duration/2)
-        if(length<=0||left>length){
-            if(active.playWhenReady)stopFade()
-            return
-        }
-        if(!active.playWhenReady){
-            if(left<300)return
-            window=left
-            active.play()
-        }
-        if(left<=70&&active.isPlaying){completeMix(active);return}
-        levels(active,(1f-left.toFloat()/window.coerceAtLeast(1)).coerceIn(0f,1f))
+        if(length<=0||left>length||left<300)return
+        val list=List(exo.mediaItemCount){exo.getMediaItemAt(it)}
+        if(next>0)active.addMediaItems(0,list.subList(0,next))
+        if(next<list.lastIndex)active.addMediaItems(list.subList(next+1,list.size))
+        beginMix(active,1f)
     }
     private val fadeLoop=object:Runnable{
         override fun run(){
             runCatching{fadeStep()}.onFailure{android.util.Log.w("SFMusic","Falha no crossfade",it);stopFade()}
-            handler.postDelayed(this,if(incoming!=null)16L else if(exo.isPlaying)350L else 1200L)
+            handler.postDelayed(this,if(incoming!=null||tail!=null)16L else if(exo.isPlaying)350L else 1200L)
         }
     }
     private fun accrue() {
@@ -265,13 +242,13 @@ class AudioService: MediaSessionService(), SharedPreferences.OnSharedPreferenceC
         prefs.registerOnSharedPreferenceChangeListener(this)
         playbackListener=object:Player.Listener{
             override fun onIsPlayingChanged(isPlaying:Boolean){ accrue();if(!exo.playWhenReady&&incoming!=null)stopFade() }
-            override fun onPlayWhenReadyChanged(playWhenReady:Boolean,reason:Int){if(!playWhenReady&&incoming!=null)stopFade()}
+            override fun onPlayWhenReadyChanged(playWhenReady:Boolean,reason:Int){if(!playWhenReady&&(incoming!=null||tail!=null))stopFade()}
             override fun onPositionDiscontinuity(oldPosition:Player.PositionInfo,newPosition:Player.PositionInfo,reason:Int){
-                if(incoming!=null&&reason==Player.DISCONTINUITY_REASON_SEEK)stopFade()
+                if((incoming!=null||tail!=null)&&reason==Player.DISCONTINUITY_REASON_SEEK)stopFade()
             }
             override fun onMediaItemTransition(item:MediaItem?, reason:Int){
                 accrue()
-                if(incoming!=null)stopFade()
+                if(incoming!=null||tail!=null)stopFade()
                 current=item?.mediaId.orEmpty()
                 counted=false
                 publishCover(item)

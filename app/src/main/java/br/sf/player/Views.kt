@@ -45,9 +45,9 @@ import kotlin.math.*
 }
 @Composable fun artwork(s:Song?,large:Boolean=false):Art?{
     val ctx=LocalContext.current
-    return produceState<Art?>(null,s?.id,large,LibraryScan.generation){
+    return key(s?.id,large){produceState<Art?>(null,LibraryScan.generation){
         if(s!=null)value=withContext(Dispatchers.IO){ctx.loadArt(s,large)}
-    }.value
+    }.value}
 }
 @Composable fun Cover(s:Song,m:Modifier=Modifier.size(48.dp),art:Art?=artwork(s)){
     val bitmap=art?.bitmap
@@ -56,11 +56,13 @@ import kotlin.math.*
         else Icon(Icons.Default.MusicNote,null,Modifier.fillMaxSize(.42f),tint=Color(0xffc4a6a1))
     }
 }
+val songFont=androidx.compose.ui.text.font.FontFamily.SansSerif
+val artistInk=Color(0xffc6c6ca)
 @Composable fun Description(s:Song,m:Modifier){
     val active=LocalTrack.current==s.id
     Column(m.padding(horizontal=12.dp)){
-        Text(s.title,fontWeight=if(active)FontWeight.Bold else FontWeight.Normal,maxLines=1,overflow=TextOverflow.Ellipsis)
-        Text(s.artist,fontSize=13.sp,fontWeight=if(active)FontWeight.Bold else FontWeight.Normal,color=if(active)Color.White else gray,maxLines=1,overflow=TextOverflow.Ellipsis)
+        Text(s.title,fontFamily=songFont,fontSize=16.sp,lineHeight=21.sp,letterSpacing=0.sp,fontWeight=if(active)FontWeight.SemiBold else FontWeight.Normal,maxLines=1,overflow=TextOverflow.Ellipsis)
+        Text(s.artist,fontFamily=songFont,fontSize=14.sp,lineHeight=19.sp,letterSpacing=0.sp,fontWeight=if(active)FontWeight.Medium else FontWeight.Normal,color=if(active)Color.White else artistInk,maxLines=1,overflow=TextOverflow.Ellipsis)
     }
 }
 @OptIn(ExperimentalFoundationApi::class)
@@ -99,10 +101,10 @@ import kotlin.math.*
                         row.forEach{s->Column(Modifier.weight(1f).combinedClickable(onClick={play(s,sorted)},onLongClick={more(s)})){
                             Cover(s,Modifier.fillMaxWidth().aspectRatio(1f))
                             Row(verticalAlignment=Alignment.CenterVertically){
-                                Text(s.title,Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis)
+                                Text(s.title,Modifier.weight(1f),fontFamily=songFont,fontSize=16.sp,letterSpacing=0.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
                                 if(LocalStyle.current.dots)Action(Icons.Default.MoreVert,"Opções"){more(s)}
                             }
-                            Text(s.artist+if(LocalStyle.current.duration)" · "+clock(s.ms) else "",color=gray,fontSize=12.sp,maxLines=1)
+                            Text(s.artist+if(LocalStyle.current.duration)" · "+clock(s.ms) else "",fontFamily=songFont,color=artistInk,fontSize=14.sp,maxLines=1)
                         }}
                         if(row.size==1)Spacer(Modifier.weight(1f))
                     }
@@ -182,7 +184,7 @@ import kotlin.math.*
                     LazyRow(horizontalArrangement=Arrangement.spacedBy(2.dp),contentPadding=PaddingValues(horizontal=6.dp)){
                         items(list.take(20)){s->Column(Modifier.width(width).clickable{play(s,list)}){
                             Cover(s,Modifier.size(width))
-                            Text(s.title,Modifier.fillMaxWidth().padding(top=5.dp),fontSize=12.sp,lineHeight=14.sp,maxLines=2,overflow=TextOverflow.Ellipsis,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+                            Text(s.title,Modifier.fillMaxWidth().padding(top=5.dp),fontFamily=songFont,fontSize=13.sp,lineHeight=16.sp,maxLines=2,overflow=TextOverflow.Ellipsis,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
                         }}
                     }
                     Row(Modifier.fillMaxWidth(),Arrangement.SpaceEvenly){

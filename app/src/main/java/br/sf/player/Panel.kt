@@ -109,7 +109,7 @@ import kotlin.math.*
     LazyColumn(Modifier.fillMaxWidth().heightIn(max=480.dp)){
         itemsIndexed(order){i,id->
             Row(Modifier.fillMaxWidth().clickable{p.seekToDefaultPosition(i);p.play();dismiss()}.padding(start=12.dp),verticalAlignment=Alignment.CenterVertically){
-                Text(songs[id]?.title?:"Indisponível",Modifier.weight(1f),maxLines=1,color=if(i==p.currentMediaItemIndex)coral else Color.White,overflow=TextOverflow.Ellipsis)
+                Text(songs[id]?.title?:"Indisponível",Modifier.weight(1f),fontFamily=songFont,fontSize=16.sp,letterSpacing=0.sp,maxLines=1,color=if(i==p.currentMediaItemIndex)coral else Color.White,overflow=TextOverflow.Ellipsis)
                 if(i>0)Action(Icons.Default.KeyboardArrowUp,"Subir"){p.moveMediaItem(i,i-1)}
                 if(i<order.lastIndex)Action(Icons.Default.KeyboardArrowDown,"Descer"){p.moveMediaItem(i,i+1)}
                 Action(Icons.Default.Close,"Remover"){p.removeMediaItem(i);if(order.size==1)dismiss()}

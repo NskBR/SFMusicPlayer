@@ -124,8 +124,15 @@ class MainActivity:ComponentActivity(){
         DisposableEffect(Unit){
             contentResolver.registerContentObserver(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,true,changes)
             fun updateOrder(){order=List(p.mediaItemCount){p.getMediaItemAt(it).mediaId}}
+            fun sync(){
+                current=p.currentMediaItem?.mediaId.orEmpty()
+                playing=p.isPlaying
+                position=p.currentPosition.coerceAtLeast(0)
+            }
             updateOrder()
+            sync()
             val listener=object:Player.Listener{
+                override fun onEvents(player:Player,events:Player.Events){sync()}
                 override fun onTimelineChanged(timeline:Timeline,reason:Int){updateOrder()}
                 override fun onPlayerError(error:PlaybackException){toast("Não foi possível abrir esta faixa. Verifique o arquivo.")}
             }
@@ -147,10 +154,8 @@ class MainActivity:ComponentActivity(){
         }
         LaunchedEffect(p){
             while(true){
-                current=p.currentMediaItem?.mediaId.orEmpty()
-                playing=p.isPlaying;position=p.currentPosition.coerceAtLeast(0)
-
-                delay(400)
+                if(p.isPlaying&&current==p.currentMediaItem?.mediaId)position=p.currentPosition.coerceAtLeast(0)
+                delay(200)
             }
         }
         LaunchedEffect(Unit){while(true){delay(1500);if(playing)revision++}}
@@ -169,7 +174,7 @@ class MainActivity:ComponentActivity(){
         fun closeFocus(){focus=false;toPage(1)}
         fun play(s:Song,list:List<Song>){
             p.setMediaItems(list.map{it.item()},list.indexOf(s).coerceAtLeast(0),0)
-            p.prepare();p.play();current=s.id
+            p.prepare();p.play()
         }
         fun toggle(){if(p.isPlaying)p.pause() else {if(p.playbackState==Player.STATE_ENDED)p.seekTo(0);p.prepare();p.play()}}
         fun fav(s:Song){favorites=if(s.id in favorites)favorites-s.id else favorites+s.id;prefs.edit().putStringSet("fav",favorites).apply()}
@@ -277,8 +282,8 @@ class MainActivity:ComponentActivity(){
                         }.padding(6.dp),verticalAlignment=Alignment.CenterVertically){
                             if(LocalStyle.current.miniCover)Cover(song,Modifier.size(44.dp))
                             Column(Modifier.weight(1f).padding(horizontal=8.dp),horizontalAlignment=Alignment.CenterHorizontally){
-                                Text(song.title,maxLines=1,fontWeight=FontWeight.Bold,fontSize=14.sp,overflow=TextOverflow.Ellipsis)
-                                if(LocalStyle.current.miniArtist)Text(song.artist,maxLines=1,color=gray,fontSize=13.sp,overflow=TextOverflow.Ellipsis)
+                                Text(song.title,fontFamily=songFont,maxLines=1,fontWeight=FontWeight.Bold,fontSize=14.sp,overflow=TextOverflow.Ellipsis)
+                                if(LocalStyle.current.miniArtist)Text(song.artist,fontFamily=songFont,maxLines=1,color=gray,fontSize=13.sp,overflow=TextOverflow.Ellipsis)
                             }
                             Action(if(playing)Icons.Default.Pause else Icons.Default.PlayArrow,"Reproduzir ou pausar",::toggle)
                         }
