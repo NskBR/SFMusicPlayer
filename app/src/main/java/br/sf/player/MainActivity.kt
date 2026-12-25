@@ -161,6 +161,16 @@ class MainActivity:ComponentActivity(){
         LaunchedEffect(Unit){while(true){delay(1500);if(playing)revision++}}
         val byId=remember(songs){songs.associateBy{it.id}}
         val song=byId[current]
+        val nextId=order.getOrNull(p.nextMediaItemIndex)
+        val previousId=order.getOrNull(p.previousMediaItemIndex)
+        LaunchedEffect(current,nextId,previousId,byId,LibraryScan.generation){
+            if(song!=null)withContext(Dispatchers.IO){
+                for(id in listOfNotNull(current,nextId,previousId).distinct()){
+                    ensureActive()
+                    byId[id]?.let{loadArt(it,true)}
+                }
+            }
+        }
         val art=artwork(song,false)
         val tone=albumTone(art)
         val other=albumTone(art,true)
@@ -289,7 +299,9 @@ class MainActivity:ComponentActivity(){
                         }
                     }
                 }
-                LaunchedEffect(song,order){if(order.isEmpty()&&p.mediaItemCount==0)focus=false}; if((focus||rise>0f)&&song!=null)Box(Modifier.fillMaxSize().graphicsLayer{translationY=(1f-rise)*size.height}){Focus(song,position,playing,p,song.id in favorites,::toggle,::closeFocus,{fav(song)},{opts(song)},{if(it=="eq"){focus=false;eqPage=true;search=null;group=null}else modal=it})}
+                LaunchedEffect(song,order){if(order.isEmpty()&&p.mediaItemCount==0)focus=false}; if(focus||rise>0f)Box(Modifier.fillMaxSize().graphicsLayer{translationY=(1f-rise)*size.height}){
+                    val activeSong=byId[current] ?: return@Box
+                    Focus(activeSong,position,playing,p,activeSong.id in favorites,::toggle,::closeFocus,{fav(activeSong)},{opts(activeSong)},{if(it=="eq"){focus=false;eqPage=true;search=null;group=null}else modal=it})}
             }
         }
         }

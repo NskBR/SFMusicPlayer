@@ -45,7 +45,7 @@ import kotlin.math.*
 }
 @Composable fun artwork(s:Song?,large:Boolean=false):Art?{
     val ctx=LocalContext.current
-    return key(s?.id,large){produceState<Art?>(null,LibraryScan.generation){
+    return key(s?.id,large){produceState<Art?>(s?.let{cachedArt(it,large)},LibraryScan.generation){
         if(s!=null)value=withContext(Dispatchers.IO){ctx.loadArt(s,large)}
     }.value}
 }
@@ -76,15 +76,17 @@ val artistInk=Color(0xffc6c6ca)
 @OptIn(ExperimentalFoundationApi::class)
 @Composable fun Tracks(list:List<Song>,play:(Song,List<Song>)->Unit,more:(Song)->Unit,random:((List<Song>)->Unit)?=null){
     var descending by remember{mutableStateOf(false)}
-    val sorted=remember(list,descending){if(descending)list.reversed() else list}
+    val sorted=remember(list,descending){if(descending)list.reversed().sortedBy{it.title.trackSection()=='#'} else list}
     val grid=LocalStyle.current.grid
     val fast=LocalStyle.current.fast
     val state=rememberLazyListState()
     val scope=rememberCoroutineScope()
-    val alphabet="#ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    val alphabet=(if(descending)"ZYXWVUTSRQPONMLKJIHGFEDCBA0" else "0ABCDEFGHIJKLMNOPQRSTUVWXYZ")+"#"
     var letter by remember{mutableIntStateOf(-1)}
-    val indices=remember(sorted){ val initials=sorted.map{it.title.simple().firstOrNull()?:'#'}
-        alphabet.map{c->initials.indexOfFirst{if(descending)it<=c else it>=c}.let{if(it<0)list.lastIndex else it}} }
+    val indices=remember(sorted,alphabet){
+        val sections=sorted.map{alphabet.indexOf(it.title.trackSection())}
+        alphabet.indices.map{target->sections.indexOfFirst{it>=target}.let{if(it<0)list.lastIndex else it}}
+    }
     Box(Modifier.fillMaxSize()){
         if(list.isEmpty())Text("Nenhuma faixa aqui",Modifier.padding(24.dp))
         else {
@@ -110,13 +112,13 @@ val artistInk=Color(0xffc6c6ca)
                     }
                 }else items(sorted,key={it.id}){s->Track(s,{play(s,sorted)},{more(s)})}
             }
-            if(fast)Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(24.dp).pointerInput(indices,grid){
+            if(fast)Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(24.dp).pointerInput(indices,grid,alphabet){
                 awaitEachGesture{
                     val down=awaitFirstDown()
                     down.consume()
                     fun jump(y:Float){
                         val step=(y/size.height*alphabet.length).toInt().coerceIn(0,alphabet.lastIndex)
-                        val index=if(descending)alphabet.lastIndex-step else step
+                        val index=step
                         if(index!=letter){letter=index;scope.launch{state.scrollToItem(if(step==0)0 else indices[index]/(if(grid)2 else 1)+(if(random!=null)1 else 0))}}
                     }
                     jump(down.position.y)
@@ -130,7 +132,7 @@ val artistInk=Color(0xffc6c6ca)
                 }
             }){
                 if(letter>=0)Column(Modifier.fillMaxSize(),Arrangement.SpaceEvenly,Alignment.CenterHorizontally){
-                    (if(descending)alphabet.reversed() else alphabet).forEachIndexed{i,c->Text("$c",color=if(c==alphabet[letter])Color(0xffff9000) else gray,fontSize=11.sp,lineHeight=12.sp)}
+                    alphabet.forEachIndexed{i,c->Text("$c",color=if(c==alphabet[letter])Color(0xffff9000) else gray,fontSize=11.sp,lineHeight=12.sp)}
                 }else Canvas(Modifier.fillMaxSize()){
                     if(!state.canScrollForward&&!state.canScrollBackward)return@Canvas
                     val h=size.height*.09f

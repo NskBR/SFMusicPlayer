@@ -17,6 +17,15 @@ data class Song(val id:String,val title:String,val artist:String,val album:Strin
 fun String.simple()=Normalizer.normalize(this,Normalizer.Form.NFD).replace(Regex("\\p{M}+"),"").uppercase()
 private val damaged=Regex("""[?？]{3,}|[\uFFFD\u0000]""")
 private val mangled=Regex("""Ã[\u0080-\u00bf]|Â[\u0080-\u00bf]|â€|ðŸ|(?:[ÐÑ][^\s]){2,}|(?:[ãäåæçèé][\u0080-\u00bf]{2})+""")
+fun String.trackSection():Char{
+    val initial=trimStart().simple().firstOrNull()
+    return when{
+        damaged.containsMatchIn(this)||mangled.containsMatchIn(this)->'#'
+        initial in 'A'..'Z'->initial!!
+        initial in '0'..'9'->'0'
+        else->'#'
+    }
+}
 fun String?.cleanTag():String?{
     val s=this?.trim()?.trim('\u0000')?.takeUnless{it.isBlank()||it=="<unknown>"||damaged.containsMatchIn(it)}?:return null
     if(mangled.containsMatchIn(s)){
@@ -97,10 +106,13 @@ fun Context.readSongs():List<Song>{
                 prefs.getString("raw$id.8",null)?:c.getString(7).orEmpty(),c.getLong(8)))
         }
     }
-    return songs.sortedBy{it.title.simple()}
+    return songs.sortedBy{it.title.trimStart().simple()}.sortedBy{it.title.trackSection()=='#'}
 }
 data class Art(val bitmap:Bitmap?,val tint:Int,val secondary:Int)
-private val cache=android.util.LruCache<String,Art>(32)
+private val cache=object:android.util.LruCache<String,Art>(24*1024){
+    override fun sizeOf(key:String,value:Art)=maxOf(64,(value.bitmap?.allocationByteCount?:0)/1024)
+}
+fun cachedArt(s:Song,large:Boolean)=cache.get(s.id+large)
 fun Context.loadArt(s:Song,large:Boolean):Art{
     val key=s.id+large
     cache.get(key)?.let{return it}

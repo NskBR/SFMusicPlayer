@@ -37,7 +37,13 @@ import kotlin.math.*
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable fun Focus(s:Song,position:Long,playing:Boolean,p:MediaController,favorite:Boolean,toggle:()->Unit,close:()->Unit,fav:()->Unit,more:()->Unit,panel:(String)->Unit){
-    val art=artwork(s,true)
+    val ctx=LocalContext.current
+    // Keep the last decoded bitmap while a cold cover loads. Never publish stale reads.
+    var displayed by remember{mutableStateOf<Art?>(cachedArt(s,true)?:cachedArt(s,false))}
+    val art=cachedArt(s,true)?:cachedArt(s,false)?:displayed
+    LaunchedEffect(s.id,LibraryScan.generation){
+        displayed=withContext(Dispatchers.IO){ctx.loadArt(s,true)}
+    }
     val center=androidx.compose.ui.text.style.TextAlign.Center
     val prefs=LocalContext.current.prefs
     var rating by remember(s.id){mutableIntStateOf(prefs.getInt("stars"+s.id,0))}
