@@ -15,15 +15,83 @@ data class Song(val id:String,val title:String,val artist:String,val album:Strin
         MediaMetadata.Builder().setTitle(title).setArtist(artist).setAlbumTitle(album).build()).build()
 }
 fun String.simple()=Normalizer.normalize(this,Normalizer.Form.NFD).replace(Regex("\\p{M}+"),"").uppercase()
+private val damaged=Regex("""[?？]{3,}|[\uFFFD\u0000]""")
+private val mangled=Regex("""Ã[\u0080-\u00bf]|Â[\u0080-\u00bf]|â€|ðŸ|(?:[ÐÑ][^\s]){2,}|(?:[ãäåæçèé][\u0080-\u00bf]{2})+""")
+fun String?.cleanTag():String?{
+    val s=this?.trim()?.trim('\u0000')?.takeUnless{it.isBlank()||it=="<unknown>"||damaged.containsMatchIn(it)}?:return null
+    if(mangled.containsMatchIn(s)){
+        for(charset in listOf(Charsets.ISO_8859_1,charset("windows-1252"))){
+            val bytes=s.toByteArray(charset)
+            if(String(bytes,charset)!=s)continue
+            val fixed=String(bytes,Charsets.UTF_8)
+            if(fixed.toByteArray().contentEquals(bytes)&&fixed!=s&&!damaged.containsMatchIn(fixed))return fixed
+        }
+    }
+    return Normalizer.normalize(s,Normalizer.Form.NFC)
+}
+fun Context.directTags(id:String,path:String):Map<Int,String>{
+    if(!path.endsWith(".mp3",true))return emptyMap()
+    return runCatching{
+        val uri=ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,id.toLong())
+        java.io.DataInputStream(contentResolver.openInputStream(uri)!!).use{input->
+            val header=ByteArray(10)
+            input.readFully(header)
+            if(String(header,0,3,Charsets.US_ASCII)!="ID3")return emptyMap()
+            var n=0
+            for(i in 6..9)n=(n shl 7) or (header[i].toInt() and 127)
+            if(n !in 1..8388608)return emptyMap()
+            val bytes=header.copyOf(n+10)
+            input.readFully(bytes,10,n)
+            val meta=androidx.media3.extractor.metadata.id3.Id3Decoder{_,first,_,_,_->first==84}.decode(bytes,bytes.size)?:return emptyMap()
+            val fields=mutableMapOf<Int,String>()
+            for(i in 0 until meta.length()){
+                val frame=meta[i] as? androidx.media3.extractor.metadata.id3.TextInformationFrame?:continue
+                val key=when(frame.id){"TIT2","TT2"->1;"TPE1","TP1"->2;"TALB","TAL"->3;"TCON","TCO"->4;else->continue}
+                frame.values.joinToString(" / ").cleanTag()?.let{fields[key]=it}
+            }
+            fields
+        }
+    }.getOrDefault(emptyMap())
+}
+private val voiceName=Regex("""(?i)^(?:PTT|AUD)[-_]\d{8}[-_]WA\d+.*""")
+fun likelyMessage(path:String,artist:String?,title:String?):Boolean{
+    val lower=path.lowercase(java.util.Locale.ROOT)
+    val name=lower.substringAfterLast('/')
+    if("whatsapp voice notes/" in lower||"whatsapp business voice notes/" in lower||name.startsWith("ptt-")&&voiceName.matches(name))return true
+    val message=voiceName.matches(name)||"whatsapp audio/" in lower||"whatsapp business audio/" in lower||("whatsapp" in lower&&name.endsWith(".opus"))
+    if(!message)return false
+    val tagged=artist.cleanTag()!=null&&artist?.lowercase() !in listOf("whatsapp","unknown","desconhecido","unknown artist")&&title.cleanTag()!=null&&!voiceName.matches(title.orEmpty())
+    return !tagged
+}
 fun Context.readSongs():List<Song>{
     val columns=mutableListOf("_id","title","artist","album","_data","duration","track","year","_size")
     if(Build.VERSION.SDK_INT>=30)columns.add("genre")
     val songs=mutableListOf<Song>()
-    contentResolver.query(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,columns.toTypedArray(),"is_music != 0",null,null)?.use{c->
+    val filter=prefs.getBoolean("filterMessages",true)
+    if(Build.VERSION.SDK_INT>=31)columns.add("is_recording")
+    contentResolver.query(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,columns.toTypedArray(),"is_music != 0",null,null)!!.use{c->
         while(c.moveToNext()){
             val id=c.getString(0)
-            fun field(i:Int)=prefs.getString("tag$id.$i",null)?:prefs.getString("raw$id.$i",null)?:c.getString(i)?.takeUnless{it=="<unknown>"}?:"Desconhecido"
-            songs.add(Song(id,field(1),field(2),field(3),c.getString(4)?.substringBeforeLast('/')?.substringAfterLast('/')?:"Música",prefs.getString("tag$id.4",null)?:prefs.getString("raw$id.4",null)?:if(c.columnCount>9)c.getString(9)?:"Sem gênero" else "Sem gênero",prefs.getString("raw$id.5",null)?.toLongOrNull()?:c.getLong(5),c.getString(4).orEmpty(),
+            val path=c.getString(4).orEmpty()
+            val filename=path.substringAfterLast('/').substringBeforeLast('.').cleanTag()
+            if(filter&&((Build.VERSION.SDK_INT>=31&&c.getInt(10)!=0)||likelyMessage(path,c.getString(2),c.getString(1))))continue
+            val direct by lazy{directTags(id,path)}
+            fun field(i:Int):String{
+                val manual=prefs.getString("tag$id.$i",null).cleanTag()
+                if(manual!=null)return manual
+                val raw=prefs.getString("raw$id.$i",null)
+                val indexed=c.getString(i)
+                val broken=damaged.containsMatchIn(raw.orEmpty())||damaged.containsMatchIn(indexed.orEmpty())
+                if(broken)direct[i]?.let{return it}
+                val best=raw.cleanTag()?:indexed.cleanTag()
+                if(best!=null)return best
+                return when(i){
+                    1->filename?:"Faixa $id"
+                    2->filename?.substringBefore(" - ","")?.takeIf{it.isNotBlank()}?:"Desconhecido"
+                    else->"Desconhecido"
+                }
+            }
+            songs.add(Song(id,field(1),field(2),field(3),c.getString(4)?.substringBeforeLast('/')?.substringAfterLast('/')?:"Música",prefs.getString("tag$id.4",null)?:prefs.getString("raw$id.4",null).cleanTag()?:if(c.columnCount>9)c.getString(9).cleanTag()?:"Sem gênero" else "Sem gênero",prefs.getString("raw$id.5",null)?.toLongOrNull()?:c.getLong(5),c.getString(4).orEmpty(),
                 prefs.getString("tag$id.5",null)?:prefs.getString("raw$id.6",null)?:(c.getInt(6)%1000).toString(),
                 prefs.getString("tag$id.6",null)?:prefs.getString("raw$id.7",null)?:(c.getInt(6)/1000).takeIf{it>0}?.toString().orEmpty(),
                 prefs.getString("raw$id.8",null)?:c.getString(7).orEmpty(),c.getLong(8)))

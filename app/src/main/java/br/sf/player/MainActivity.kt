@@ -134,6 +134,7 @@ class MainActivity:ComponentActivity(){
         }
         LaunchedEffect(refresh,LibraryScan.generation){
             runCatching{withContext(Dispatchers.IO){readSongs()}}.onSuccess{
+                if(!prefs.contains("knownMusicIds"))prefs.edit().putStringSet("knownMusicIds",it.map{song->song.id}.toSet()).apply()
                 songs=it
                 val fresh=it.associateBy{t->t.id}
                 group=group?.let{g->g.first to g.second.mapNotNull{t->fresh[t.id]}}

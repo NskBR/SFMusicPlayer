@@ -68,16 +68,24 @@ object LibraryScan {
         scope.launch{
             var last=0L
             var failed=0
+            var added=0
+            val previous=app.prefs.getStringSet("knownMusicIds",null)
+            fun summary()=when(added){
+                0->"Nenhuma música nova"
+                1->"1 música nova encontrada"
+                else->"$added músicas novas encontradas"
+            }
             fun notifyScan(folder:String,count:Int,total:Int,finish:Boolean=false){
                 last=SystemClock.elapsedRealtime()
                 val line=when{
-                    finish->"$total músicas encontradas · $failed falhas"
+                    finish&&only!=null->if(failed==0)"Metadados atualizados" else "Falha ao reler os metadados"
+                    finish->summary()+if(failed==0)"" else " · $failed falha(s) de leitura"
                     total==0->folder
-                    else->"$folder · $count de $total faixas lidas"
+                    else->"$folder · "+summary()
                 }
                 status=line
                 if(!enabled)return
-                val details=if(total>0&&!finish)"Pasta: $folder\n$total músicas encontradas · $count lidas" else line
+                val details=if(total>0&&!finish)"Pasta: $folder\n${summary()}" else line
                 fun post(done:Boolean){
                     val note=Notification.Builder(app,CHANNEL)
                         .setSmallIcon(R.drawable.ic_status).setContentIntent(openApp)
@@ -87,7 +95,7 @@ object LibraryScan {
                         .setContentText(line).setStyle(Notification.BigTextStyle().bigText(details))
                         .setOnlyAlertOnce(true).setOngoing(!finish).setAutoCancel(finish)
                         .setShowWhen(false).setColor(0xffff6935.toInt())
-                    if(!done)note.setProgress(total,count,total==0&&!finish)
+                    if(!finish)note.setProgress(total,count,total==0)
                     if(finish)note.setTimeoutAfter(7500) else note.setTimeoutAfter(90000)
                     runCatching{nm.notify(ID,note.build())}
                 }
@@ -113,7 +121,7 @@ object LibraryScan {
                     for(name in listOf("Music","Download","Podcasts","Audiobooks")){
                         val dir=File(root,name)
                         if(!dir.isDirectory)continue
-                        if(SystemClock.elapsedRealtime()-last>=450)withContext(Dispatchers.Main){notifyScan("$name · ${paths.size} arquivos encontrados",0,0)}
+                        if(SystemClock.elapsedRealtime()-last>=450)withContext(Dispatchers.Main){notifyScan("Pasta: $name",0,0)}
                         dir.walkTopDown().onEnter{!it.isHidden&&!File(it,".nomedia").exists()}.forEach{
                             if(it.isFile&&it.extension.lowercase() in formats)paths.add(it.absolutePath)
                         }
@@ -123,13 +131,15 @@ object LibraryScan {
                         while(c.moveToNext())missing.remove(c.getString(0))
                     }
                     missing.chunked(50).forEach{batch->
-                        if(SystemClock.elapsedRealtime()-last>=450)withContext(Dispatchers.Main){notifyScan(File(batch.first()).parentFile?.name.orEmpty()+" · "+paths.size+" arquivos encontrados",0,0)}
+                        if(SystemClock.elapsedRealtime()-last>=450)withContext(Dispatchers.Main){notifyScan(File(batch.first()).parentFile?.name.orEmpty(),0,0)}
                         val latch=CountDownLatch(batch.size)
                         MediaScannerConnection.scanFile(app,batch.toTypedArray(),null){_,_->latch.countDown()}
                         latch.await(8,TimeUnit.SECONDS)
                     }
                 }
                 val songs=withContext(Dispatchers.IO){only?.let{listOf(it)}?:app.readSongs().sortedBy{it.folder}}
+                val found=songs.map{it.id}.toSet()
+                added=if(previous!=null&&only==null)(found-previous).size else 0
                 withContext(Dispatchers.IO){
                     val retriever=MediaMetadataRetriever()
                     try{
@@ -137,9 +147,10 @@ object LibraryScan {
                             if(i==0||SystemClock.elapsedRealtime()-last>400)withContext(Dispatchers.Main){notifyScan(s.folder,i,songs.size)}
                             runCatching{
                                 retriever.setDataSource(app,s.uri)
+                                val direct=app.directTags(s.id,s.path)
                                 val edit=app.prefs.edit()
                                 listOf(7,2,1,6,9,0,14,8).forEachIndexed{index,key->
-                                    val tag=retriever.extractMetadata(key)?.trim()?.takeIf{it.isNotBlank()}
+                                    val tag=direct[index+1]?:retriever.extractMetadata(key).cleanTag()
                                     val k="raw"+s.id+"."+(index+1)
                                     if(tag==null)edit.remove(k) else edit.putString(k,tag)
                                     if(reset&&index<6)edit.remove("tag"+s.id+"."+(index+1))
@@ -150,6 +161,7 @@ object LibraryScan {
                     }finally{retriever.release()}
                     clearArtwork()
                 }
+                if(only==null)app.prefs.edit().putStringSet("knownMusicIds",found).apply()
                 generation++
                 notifyScan("",songs.size,songs.size,true)
                 if(!enabled)Toast.makeText(app,status,Toast.LENGTH_SHORT).show()

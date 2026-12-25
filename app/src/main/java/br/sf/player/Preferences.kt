@@ -77,6 +77,7 @@ fun Style.typography():Typography{
         val e=p.edit()
         if(v is Int)e.putInt(k,v) else e.putBoolean(k,v as Boolean)
         e.apply();change++
+        if(k=="filterMessages")LibraryScan.generation++
     }
     @Composable fun toggle(label:String,k:String,default:Boolean=false){
         val on=values[k] as? Boolean?:default
@@ -118,13 +119,15 @@ fun Style.typography():Typography{
                 Option(Icons.Default.Tune,"Equalizador e efeitos sonoros"){page=10}
                 HorizontalDivider()
                 toggle("Crossfade","fade")
-                Text("Misture o fim de uma faixa com o início da próxima. A transição automática usa mais bateria.",color=gray,fontSize=13.sp)
+                Text("Misture as faixas no fim da música ou ao trocar manualmente. A duração diminui se faltar pouco para o fim.",color=gray,fontSize=13.sp)
                 if(p.getBoolean("fade",false)){
                     bar("Duração","fadeSec",4,1..12,"s")
-                    toggle("Preservar álbuns contínuos","sameAlbum")
+                    toggle("Preservar álbuns na troca automática","sameAlbum")
                     choices("Curva de volume","curve",listOf("Potência constante","Linear"))
                 }
             }else if(page==5){
+                toggle("Filtrar áudios do WhatsApp e gravações","filterMessages",true)
+                Text("Oculta mensagens de voz e áudios sem identificação musical. Desative para conferir os arquivos filtrados.",color=gray,fontSize=13.sp)
                 Option(Icons.Default.Refresh,"Escanear músicas",scan)
                 Option(Icons.Default.Restore,"Resetar metadados",reset)
                 Text("A leitura normal mantém suas edições. O reset volta a usar os dados dos arquivos.",color=gray,fontSize=13.sp)
