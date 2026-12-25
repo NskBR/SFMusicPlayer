@@ -1,27 +1,63 @@
-# SFMusicPlayer
+<p align="center"><img src="logo.svg" width="88" alt="Logo do SFMusicPlayer"></p>
 
-Player local para Android 8 ou posterior, em Kotlin, Compose e Media3. A biblioteca usa o MediaStore. Os efeitos de áudio disponíveis dependem do aparelho.
+<h1 align="center">SFMusicPlayer</h1>
 
-## Instalação
+<p align="center"><strong>Um player de música local para Android, feito por fã do BlackPlayer.</strong></p>
 
-[Baixar o APK](https://github.com/NskBR/SFMusicPlayer/releases/latest/download/SFMusicPlayer.apk)
+> **Projeto independente e não oficial (fan-made).** O SFMusicPlayer é baseado na experiência de uso do **BlackPlayer**, especialmente na organização da biblioteca, no modo foco e nas cores que acompanham a capa. A implementação é própria, em Kotlin, Jetpack Compose e Media3. O projeto não tem vínculo com a equipe do BlackPlayer.
 
-A primeira versão pública usa br.sf.musicplayer e preserva a instalação experimental separada. Acesse Configurações pelo menu lateral ou pelo menu da Biblioteca.
+<p align="center">
+  <a href="https://github.com/NskBR/SFMusicPlayer/releases/latest/download/SFMusicPlayer.apk"><strong>Baixar APK para Android 8 ou superior</strong></a> ·
+  <a href="https://github.com/NskBR/SFMusicPlayer/releases">Histórico de versões</a>
+</p>
 
-- Em Configurações → Áudio, escolha a duração e a curva do crossfade para trocas automáticas e manuais. O recurso começa desligado.
-- Em Configurações → Metadados, ajuste o filtro de mensagens do WhatsApp e gravações. Ele usa a classificação do Android, pastas, nomes e tags. A primeira leitura estabelece a referência e cada busca completa conta as músicas novas desde a última busca.
-- Para atualizar a biblioteca, puxe a lista para baixo no topo de qualquer aba. Permita notificações se quiser acompanhar a leitura fora do aplicativo. O Android pode interromper a leitura se encerrar o processo.
-- Resetar metadados apaga as edições locais confirmadas e relê as informações. Isso não modifica o MP3.
-- Em Interface, personalize fonte, tema, cores, capas e Ambient. O desfoque ajustável requer Android 12 ou superior.
-- Em Atualizar, o app consulta o arquivo latest.json da release mais recente. O APK é validado por pacote, versão, SHA-256 e certificado. A instalação depende da confirmação do Android.
+## Por dentro do app
 
-## Privacidade
+| Biblioteca | Modo foco | Personalização |
+|:---:|:---:|:---:|
+| ![Faixas com capas, artistas e miniplayer](docs/telas/faixas.png) | ![Capa em destaque, progresso e controles da faixa](docs/telas/foco.png) | ![Ajustes de desfoque, tema, cor e fonte](docs/telas/personalizacao.png) |
+| **Equalizador** | **Efeitos sonoros** | **Configurações** |
+| ![Equalizador de cinco bandas](docs/telas/equalizador.png) | ![Reforço de graves, reverberação e balanço](docs/telas/efeitos.png) | ![Categorias das configurações](docs/telas/configuracoes.png) |
 
-O aplicativo não envia biblioteca, estatísticas nem arquivos musicais. A consulta manual e o download acessam o GitHub e seus servidores de distribuição. O compartilhamento de arquivos é iniciado pelo usuário. As preferências e estatísticas ficam no aparelho.
+Capturas reais da versão 0.4.7 em um emulador Android, com uma biblioteca de demonstração. Clique em uma imagem para ampliar.
+
+## Primeiros passos
+
+1. Instale o APK e permita o acesso às músicas do aparelho. Para rever uma permissão recusada, abra **Configurações → Permissões**.
+2. Toque em uma faixa para ouvir sem sair da lista. Arraste o miniplayer para cima para abrir o **modo foco** e deslize para baixo para voltar às faixas.
+3. Abra os três pontos de uma música para editar as informações, adicionar a uma playlist ou escolher o que toca a seguir.
+4. Puxe para baixo no topo de qualquer aba da biblioteca para buscar músicas novas. Com as notificações permitidas, você pode acompanhar a pasta em leitura e a quantidade de novas faixas encontradas.
+
+## Biblioteca e reprodução
+
+- **Início** reúne favoritos, faixas mais ouvidas, reproduções recentes e estatísticas de escuta do mês e de todo o período.
+- **Faixas** permite navegar pela inicial segurando a barra lateral. Acentos acompanham a letra de origem e títulos que começam fora de A–Z e 0–9 ficam no fim.
+- **Personalização** controla tema, fonte e cor de destaque. O modo Ambient usa a capa como fundo. O ajuste de desfoque requer Android 12 ou superior.
+- **Áudio** permite ativar o crossfade e definir a duração e a curva de volume nas trocas automáticas e manuais. Ele vem desligado. Os efeitos disponíveis no equalizador dependem do aparelho.
+- **Metadados** permite filtrar gravações e áudios do WhatsApp. A classificação combina informações do Android, pastas, nomes e tags. **Resetar metadados** descarta as edições locais selecionadas e relê os arquivos originais sem modificar o áudio.
+
+## Atualizações e privacidade
+
+Em **Configurações → Atualizações**, o app consulta o [latest.json da última versão](https://github.com/NskBR/SFMusicPlayer/releases/latest/download/latest.json) pelos links públicos do GitHub, sem usar a API. Durante o download, você vê o progresso, a velocidade e o tamanho do APK. O app verifica pacote, versão, SHA-256 e certificado antes de solicitar a confirmação de instalação do Android.
+
+A biblioteca é lida pelo MediaStore. Músicas, preferências e estatísticas ficam no aparelho. A consulta de atualizações e o download acessam o GitHub e seus servidores de distribuição. O compartilhamento de arquivos depende de uma ação sua.
 
 ## Desenvolvimento
 
-Abra o projeto no Android Studio com SDK 36. Execute ./gradlew :app:assembleDebug para a variante de desenvolvimento, que usa o sufixo .debug e não instala atualizações de distribuição.
+Abra o projeto no Android Studio com o SDK 36. Para gerar um APK de desenvolvimento, execute na raiz do repositório
 
-Para uma release, incremente versionCode e versionName em app/build.gradle.kts, execute ./gradlew :app:assembleRelease e assine o APK com a chave de distribuição original. A chave e a senha ficam fora deste repositório. Publique uma release estável com tag vX.Y.Z contendo SFMusicPlayer.apk e latest.json gerado a partir do APK assinado por New-Manifest.ps1. O aplicativo usa os links públicos de download, sem API do GitHub.
+```sh
+./gradlew :app:assembleDebug
+```
 
+No Windows, use `.\gradlew.bat :app:assembleDebug`. A variante de desenvolvimento usa o sufixo `.debug`, pode coexistir com `br.sf.musicplayer` e não instala atualizações de distribuição.
+
+<details>
+<summary>Publicar uma versão de distribuição</summary>
+
+1. Incremente `versionCode` e `versionName` em `app/build.gradle.kts`.
+2. Execute `./gradlew :app:assembleRelease` e assine o APK com a chave de distribuição original. Mantenha a chave e a senha fora do repositório.
+3. Salve o arquivo assinado como `SFMusicPlayer.apk`. Execute `./New-Manifest.ps1 -Directory <pasta-do-apk> -Notes "Novidades da versão"` no PowerShell.
+4. Publique uma release estável com a tag `vX.Y.Z` e os dois arquivos gerados, `SFMusicPlayer.apk` e `latest.json`.
+
+</details>
