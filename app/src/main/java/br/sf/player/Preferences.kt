@@ -58,7 +58,7 @@ fun Style.typography():Typography{
     var page by androidx.compose.runtime.saveable.rememberSaveable{mutableIntStateOf(-1)}
     val categories=listOf(
         Triple(Icons.Default.Brush,"Personalização","Tema, cores, fonte e modo Ambient"),
-        Triple(Icons.Default.PlayArrow,"Em reprodução","Capa, avaliação e posição na fila"),
+        Triple(Icons.Default.PlayArrow,"Modo foco","Capa, avaliação e posição na fila"),
         Triple(Icons.Default.VerticalAlignBottom,"Miniplayer","Progresso, capa e artista"),
         Triple(Icons.Default.PhotoLibrary,"Interface","Biblioteca, lista e rolagem rápida"),
         Triple(Icons.Default.Headphones,"Áudio","Crossfade, curva de volume e equalizador"),
@@ -102,19 +102,71 @@ fun Style.typography():Typography{
             Action(Icons.Default.ArrowBack,"Voltar",::back)
             Text(if(page==10)"Equalizador" else categories.getOrNull(page)?.second?:"Configurações",Modifier.padding(start=10.dp),fontSize=21.sp,fontWeight=FontWeight.Medium)
         }
-        if(page<0)LazyColumn(Modifier.fillMaxSize(),state=indexState,contentPadding=PaddingValues(bottom=22.dp)){
-            itemsIndexed(categories){i,item->
-                if(i==0||i==8)Text(if(i==0)"Categorias" else "Sobre",Modifier.padding(start=16.dp,top=16.dp,bottom=5.dp),fontSize=14.sp,fontWeight=FontWeight.Bold,color=style.color)
-                Row(Modifier.fillMaxWidth().clickable{page=i}.heightIn(min=74.dp).padding(horizontal=16.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
-                    Box(Modifier.size(44.dp).background(Color.White.copy(alpha=.06f),CircleShape),contentAlignment=Alignment.Center){Icon(item.first,null,Modifier.size(23.dp))}
-                    Column(Modifier.weight(1f).padding(start=16.dp)){
-                        Text(item.second,fontSize=17.sp,fontWeight=FontWeight.Medium)
-                        Text(item.third,Modifier.padding(top=3.dp),fontSize=14.sp,lineHeight=18.sp,color=gray)
+        if(page<0)LazyColumn(Modifier.fillMaxSize(),state=indexState,contentPadding=PaddingValues(16.dp,12.dp,16.dp,36.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+            item{
+                val theme=listOf("Preto","Grafite","Noite","Vinho")[style.theme]
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+                    .background(Brush.linearGradient(listOf(lerp(style.base,style.color,.26f),lerp(style.base,Color.White,.08f))))
+                    .clickable{page=0}.padding(18.dp),verticalAlignment=Alignment.CenterVertically){
+                    Column(Modifier.weight(1f)){
+                        Text("Personalização",fontWeight=FontWeight.Bold,fontSize=21.sp)
+                        Text("$theme  ·  Ambient "+if(style.ambient)"${style.intensity}%" else "desligado",color=Color.White.copy(.82f),fontSize=13.sp)
+                        Row(Modifier.padding(top=15.dp),horizontalArrangement=Arrangement.spacedBy(7.dp)){
+                            palette.forEachIndexed{i,c->
+                                Box(Modifier.size(17.dp).then(if(style.accent==i)Modifier.border(1.dp,Color.White,CircleShape).padding(3.dp) else Modifier.padding(2.dp)).background(c,CircleShape))
+                            }
+                        }
+                    }
+                    Image(androidx.compose.ui.res.painterResource(R.drawable.icon),null,Modifier.size(72.dp))
+                }
+            }
+            val groups=listOf("Seu player" to listOf(4,2,1,3),"Biblioteca e sistema" to listOf(5,6,7,8,9))
+            groups.forEach{(title,ids)->
+                item{Text(title,Modifier.padding(top=8.dp,start=2.dp),fontWeight=FontWeight.Bold,fontSize=17.sp)}
+                if(ids.first()==4){
+                    items(ids.chunked(2)){pair->
+                        Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                            pair.forEach{i->
+                                val category=categories[i]
+                                Column(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).background(Color.White.copy(.065f))
+                                    .clickable{page=i}.padding(14.dp)){
+                                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+                                        Icon(category.first,null,tint=style.color)
+                                        Icon(Icons.Default.ChevronRight,null,tint=gray)
+                                    }
+                                    Text(if(i==1)"Modo foco" else category.second,Modifier.padding(top=12.dp),fontWeight=FontWeight.SemiBold,fontSize=16.sp)
+                                    val detail=when(i){
+                                        4->if(p.getBoolean("fade",false))"Crossfade · ${p.getInt("fadeSec",4)} s" else "Crossfade desligado"
+                                        2->if(style.seekBar)"Com progresso" else "Sem progresso"
+                                        1->if(style.stars)"Com avaliação" else "Sem avaliação"
+                                        else->if(style.grid)"Grade" else if(style.compact)"Lista compacta" else "Lista padrão"
+                                    }
+                                    Text(detail,fontSize=12.sp,lineHeight=16.sp,color=gray)
+                                }
+                            }
+                        }
+                    }
+                }else item{
+                    Column(Modifier.clip(RoundedCornerShape(18.dp)).background(Color.White.copy(.055f))){
+                        ids.forEachIndexed{n,i->
+                            val category=categories[i]
+                            if(n>0)HorizontalDivider(Modifier.padding(start=52.dp),color=Color.White.copy(.09f))
+                            Row(Modifier.fillMaxWidth().clickable{page=i}.padding(horizontal=14.dp,vertical=13.dp),verticalAlignment=Alignment.CenterVertically){
+                                Icon(category.first,null,Modifier.size(21.dp),tint=gray)
+                                Text(category.second,Modifier.weight(1f).padding(start=14.dp),fontSize=15.sp)
+                                Icon(Icons.Default.ChevronRight,null,tint=gray)
+                            }
+                        }
                     }
                 }
             }
         }else if(page==10)EqualizerPanel()
-        else key(page){Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=20.dp,vertical=16.dp)){
+        else key(page){Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(12.dp)
+            .clip(RoundedCornerShape(20.dp)).background(Color.White.copy(.055f)).padding(16.dp)){
+            Row(Modifier.padding(bottom=14.dp),verticalAlignment=Alignment.CenterVertically){
+                Icon(categories[page].first,null,tint=style.color)
+                Text(categories[page].third,Modifier.padding(start=12.dp),color=gray,fontSize=14.sp,lineHeight=18.sp)
+            }
             if(page==4){
                 Option(Icons.Default.Tune,"Equalizador e efeitos sonoros"){page=10}
                 HorizontalDivider()
@@ -178,7 +230,7 @@ fun Style.typography():Typography{
                 }
                 choices("Tema","uiTheme",listOf("Preto","Grafite","Noite","Vinho"))
                 Text("Cor de destaque",Modifier.padding(vertical=12.dp))
-                Row(Modifier.fillMaxWidth(),Arrangement.SpaceBetween){
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),Arrangement.SpaceBetween){
                     palette.forEachIndexed{i,c->IconButton({update("uiAccent",i)}){
                         Box(Modifier.size(32.dp).background(c,CircleShape).semantics{contentDescription=listOf("Coral","Âmbar","Menta","Azul","Lilás","Branco")[i]},contentAlignment=Alignment.Center){if(i==style.accent)Icon(Icons.Default.Check,null,tint=Color.Black)}
                     }}

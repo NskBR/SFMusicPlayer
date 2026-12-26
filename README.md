@@ -19,7 +19,7 @@
 | **Equalizador** | **Efeitos sonoros** | **Configurações** |
 | ![Equalizador de cinco bandas](docs/telas/equalizador.png) | ![Reforço de graves, reverberação e balanço](docs/telas/efeitos.png) | ![Categorias das configurações](docs/telas/configuracoes.png) |
 
-Capturas reais da versão 0.4.7 em um emulador Android, com uma biblioteca de demonstração. Clique em uma imagem para ampliar.
+Capturas reais das versões 0.4.7 e 0.4.9 em um emulador Android, com uma biblioteca de demonstração. Clique em uma imagem para ampliar.
 
 ## Primeiros passos
 
@@ -29,6 +29,8 @@ Capturas reais da versão 0.4.7 em um emulador Android, com uma biblioteca de de
 4. Puxe para baixo no topo de qualquer aba da biblioteca para buscar músicas novas. Com as notificações permitidas, você pode acompanhar a pasta em leitura e a quantidade de novas faixas encontradas.
 
 ## Biblioteca e reprodução
+
+Ao iniciar uma nova sessão, o miniplayer recupera a última faixa disponível, a fila e a posição salva, sem iniciar o áudio. Se a música continua tocando em segundo plano, abrir o app mantém a reprodução.
 
 - **Início** reúne favoritos, faixas mais ouvidas, reproduções recentes e estatísticas de escuta do mês e de todo o período.
 - **Faixas** permite navegar pela inicial segurando a barra lateral. Acentos acompanham a letra de origem e títulos que começam fora de A–Z e 0–9 ficam no fim.

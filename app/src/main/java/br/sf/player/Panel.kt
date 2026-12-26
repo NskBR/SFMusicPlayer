@@ -161,7 +161,7 @@ import kotlin.math.*
                         field(3,"Gênero")
                         Text("Caminho do arquivo",Modifier.padding(top=12.dp),color=gray,fontSize=12.sp)
                         Text(song.path,fontSize=12.sp,color=gray)
-                        Text(info+"\n"+prefs.getInt("n"+song.id,0)+" reproduções · "+song.year,Modifier.fillMaxWidth().padding(vertical=8.dp),fontSize=12.sp,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+                        if(info.isEmpty())Skeleton(Modifier.fillMaxWidth(.8f).height(30.dp)) else Text(info+"\n"+prefs.getInt("n"+song.id,0)+" reproduções · "+song.year,Modifier.fillMaxWidth().padding(vertical=8.dp),fontSize=12.sp,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
                         TextButton({editLyrics=true},Modifier.align(Alignment.CenterHorizontally)){Text("Editar letra")}
                         Text("Alterações salvas apenas no aplicativo.",color=gray,fontSize=12.sp)
                     }

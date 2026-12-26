@@ -1,6 +1,8 @@
 package br.sf.player
 
 import android.content.*
+import androidx.compose.animation.core.*
+import androidx.compose.ui.semantics.*
 import android.os.*
 import android.provider.MediaStore
 import android.database.ContentObserver
@@ -52,7 +54,8 @@ import kotlin.math.*
 @Composable fun Cover(s:Song,m:Modifier=Modifier.size(48.dp),art:Art?=artwork(s)){
     val bitmap=art?.bitmap
     Box(m.clip(RoundedCornerShape(if(LocalStyle.current.rounded)9.dp else 1.dp)).background(Color.Black),contentAlignment=Alignment.Center){
-        if(bitmap!=null)Image(bitmap.asImageBitmap(),s.album,Modifier.fillMaxSize(),contentScale=if(LocalStyle.current.square)ContentScale.Crop else ContentScale.Fit)
+        if(art==null)Skeleton(Modifier.fillMaxSize())
+        else if(bitmap!=null)Image(bitmap.asImageBitmap(),s.album,Modifier.fillMaxSize(),contentScale=if(LocalStyle.current.square)ContentScale.Crop else ContentScale.Fit)
         else Icon(Icons.Default.MusicNote,null,Modifier.fillMaxSize(.42f),tint=Color(0xffc4a6a1))
     }
 }
@@ -271,6 +274,49 @@ val LocalTrack=compositionLocalOf{""}
             if(b!=null)Image(b,null,Modifier.fillMaxSize(),contentScale=ContentScale.FillBounds,alpha=style.intensity/100f,filterQuality=FilterQuality.High)
             }
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha=if(home||focus).15f else .85f),.35f to Color.Transparent,.64f to Color.Black.copy(alpha=if(home||focus).08f else .18f),1f to Color.Black.copy(alpha=if(home||focus).34f else .96f))))
+        }
+    }
+}
+
+
+@Composable fun Skeleton(modifier:Modifier){
+    val pulse=if(LocalStyle.current.motion){
+        rememberInfiniteTransition(label="Carregamento").animateFloat(
+            initialValue=.09f,targetValue=.20f,
+            animationSpec=infiniteRepeatable(tween(780),RepeatMode.Reverse),label="Luz")
+    }else null
+    Spacer(modifier.clip(RoundedCornerShape(6.dp)).drawBehind{
+        drawRect(Color.White.copy(alpha=pulse?.value?:.13f))
+    })
+}
+
+@Composable fun LibrarySkeleton(startup:Boolean=false){
+    Column(Modifier.fillMaxSize().then(if(startup)Modifier.safeDrawingPadding() else Modifier)
+        .padding(horizontal=12.dp).semantics{contentDescription="Carregando biblioteca"}){
+        if(startup){
+            Row(Modifier.height(56.dp),verticalAlignment=Alignment.CenterVertically){
+                Skeleton(Modifier.size(25.dp))
+                Spacer(Modifier.width(14.dp))
+                Skeleton(Modifier.size(138.dp,24.dp))
+            }
+            Row(Modifier.height(48.dp),horizontalArrangement=Arrangement.spacedBy(14.dp),verticalAlignment=Alignment.CenterVertically){
+                repeat(4){Skeleton(Modifier.weight(1f).height(14.dp))}
+            }
+        }
+        LazyColumn(Modifier.weight(1f),userScrollEnabled=false){
+            items(18){i->
+                Row(Modifier.height(if(LocalStyle.current.compact)54.dp else 62.dp),verticalAlignment=Alignment.CenterVertically){
+                    Skeleton(Modifier.size(46.dp))
+                    Column(Modifier.weight(1f).padding(horizontal=12.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
+                        Skeleton(Modifier.fillMaxWidth(.53f+(i*7%5)*.085f).height(14.dp))
+                        Skeleton(Modifier.fillMaxWidth(.27f+(i%3)*.09f).height(10.dp))
+                    }
+                    Skeleton(Modifier.size(5.dp,18.dp))
+                }
+            }
+        }
+        if(startup)Row(Modifier.fillMaxWidth().height(58.dp),Arrangement.SpaceAround,Alignment.CenterVertically){
+            repeat(5){Skeleton(Modifier.size(22.dp))}
         }
     }
 }

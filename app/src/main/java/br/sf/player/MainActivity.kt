@@ -74,12 +74,25 @@ class MainActivity:ComponentActivity(){
                         Button(onClick={request.launch(permission)}){Text("Permitir acesso")}
                         TextButton(onClick={startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,android.net.Uri.parse("package:$packageName")))}){Text("Abrir configurações")}
                         PermissionList()
-                    }else if(p==null)Box(contentAlignment=Alignment.Center){CircularProgressIndicator()}
+                    }else if(p==null)LibrarySkeleton(startup=true)
                     else App(p)
                 }
                 }
             }
         }
+    }
+    private fun restorePaused(p:MediaController,library:Map<String,Song>){
+        if(p.mediaItemCount!=0||p.playWhenReady)return
+        val id=prefs.getString("resumeId",null) ?: return
+        val saved=library[id] ?: return
+        val ids=prefs.getString("resumeQueue",null)?.split(',').orEmpty()
+        val index=prefs.getInt("resumeIndex",0)
+        val queue=ids.mapNotNull(library::get)
+        val valid=ids.getOrNull(index)==id
+        val start=if(valid)ids.take(index).count{it in library} else 0
+        val position=prefs.getLong("resumeMs",0).coerceIn(0,saved.ms.coerceAtLeast(0))
+        p.pause()
+        p.setMediaItems(if(valid)queue.map{it.item()} else listOf(saved.item()),start,position)
     }
     override fun onResume(){super.onResume();refresh++}
     override fun onDestroy(){MediaController.releaseFuture(future);super.onDestroy()}
@@ -156,18 +169,21 @@ class MainActivity:ComponentActivity(){
             p.addListener(listener)
             onDispose{contentResolver.unregisterContentObserver(changes);p.removeListener(listener)}
         }
+        var loaded by remember(p){mutableStateOf(false)}
         LaunchedEffect(refresh,LibraryScan.generation){
             runCatching{withContext(Dispatchers.IO){readSongs()}}.onSuccess{
                 if(!prefs.contains("knownMusicIds"))prefs.edit().putStringSet("knownMusicIds",it.map{song->song.id}.toSet()).apply()
                 songs=it
                 val fresh=it.associateBy{t->t.id}
                 group=group?.let{g->g.first to g.second.mapNotNull{t->fresh[t.id]}}
-                if(LibraryScan.generation>0&&p.currentMediaItem!=null){
+                if(!loaded)restorePaused(p,fresh)
+                else if(LibraryScan.generation>0&&p.currentMediaItem!=null){
                     val index=p.currentMediaItemIndex
                     fresh[p.currentMediaItem?.mediaId]?.let{t->if(index>=0)p.replaceMediaItem(index,t.item())}
                 }
                 message="Nenhuma música encontrada no aparelho."
-            }.onFailure{message="Falha ao ler a biblioteca."}
+            }.onFailure{if(it is CancellationException)throw it;message="Falha ao ler a biblioteca."}
+            loaded=true
         }
         LaunchedEffect(p){
             while(true){
@@ -269,7 +285,7 @@ class MainActivity:ComponentActivity(){
                     }
                     if(eqPage)Box(Modifier.weight(1f)){EqualizerPanel()}
                     else PullToRefreshBox(isRefreshing=LibraryScan.status.isNotEmpty(),onRefresh={scan()},modifier=Modifier.weight(1f).fillMaxWidth()){
-                        if(songs.isEmpty())Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())){Text(message,Modifier.padding(24.dp))}
+                        if(!loaded)LibrarySkeleton() else if(songs.isEmpty())Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())){Text(message,Modifier.padding(24.dp))}
                         else if(group!=null||search!=null){
                             val list=group?.second?:songs.filter{(it.title+" "+it.artist+" "+it.album).simple().contains(search.orEmpty().simple())}
                             Tracks(list,::choose,::opts)
@@ -318,7 +334,7 @@ class MainActivity:ComponentActivity(){
                             }
                         }
                     }
-                    }
+                }
                 LaunchedEffect(song,order){if(order.isEmpty()&&p.mediaItemCount==0)focus=false}; if(focus||rise>0f)Box(Modifier.fillMaxSize().graphicsLayer{translationY=(1f-rise)*size.height}){
                     val activeSong=activeTrack.value ?: return@Box
                     Focus(activeSong,position,playing,p,activeSong.id in favorites,::toggle,::closeFocus,{fav(activeSong)},{opts(activeSong)},{if(it=="eq"){focus=false;eqPage=true;search=null;group=null}else modal=it})}

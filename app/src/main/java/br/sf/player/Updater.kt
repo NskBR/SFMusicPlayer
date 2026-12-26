@@ -149,7 +149,11 @@ private suspend fun download(ctx:Context,r:Release,progress:suspend (Transfer)->
     }else Text("SFMusicPlayer "+info.versionName,fontSize=22.sp,fontWeight=FontWeight.Bold)
     if(status.isNotBlank())Text(status,Modifier.padding(top=16.dp,bottom=8.dp))
     val stats=transfer
-    if(busy&&stats==null)LinearProgressIndicator(Modifier.fillMaxWidth())
+    if(busy&&stats==null)Column(verticalArrangement=Arrangement.spacedBy(12.dp)){
+        Skeleton(Modifier.size(136.dp,36.dp))
+        Skeleton(Modifier.fillMaxWidth().height(12.dp))
+        Skeleton(Modifier.fillMaxWidth(.65f).height(12.dp))
+    }
     if(stats!=null){
         val fraction=if(stats.total>0)(stats.received.toFloat()/stats.total).coerceIn(0f,1f) else 0f
         Row(Modifier.fillMaxWidth().padding(vertical=8.dp),Arrangement.SpaceBetween){

@@ -145,6 +145,7 @@ class AudioService: MediaSessionService(), SharedPreferences.OnSharedPreferenceC
         active.addListener(playbackListener)
         active.play()
         session.setPlayer(controls())
+        prefs.edit().also{checkpoint(it,true)}.apply()
         publishCover(active.currentMediaItem)
         if(active.audioSessionId>0&&active.audioSessionId!=old.audioSessionId)effects(active.audioSessionId)
     }
@@ -222,9 +223,18 @@ class AudioService: MediaSessionService(), SharedPreferences.OnSharedPreferenceC
                 edit.putInt(key,prefs.getInt(key,0)+1)
                 counted=true
             }
+            checkpoint(edit)
             edit.apply()
         }
         last=if(exo.isPlaying) now else 0
+    }
+    // Persist progress with the existing statistics write, including paused seeks.
+    private fun checkpoint(edit:SharedPreferences.Editor,queueChanged:Boolean=false){
+        val item=exo.currentMediaItem ?: return
+        edit.putString("resumeId",item.mediaId)
+            .putLong("resumeMs",exo.currentPosition.coerceAtLeast(0))
+            .putInt("resumeIndex",exo.currentMediaItemIndex)
+        if(queueChanged)edit.putString("resumeQueue",(0 until exo.mediaItemCount).joinToString(","){exo.getMediaItemAt(it).mediaId})
     }
     private val tick=object:Runnable {
         override fun run(){
@@ -241,6 +251,16 @@ class AudioService: MediaSessionService(), SharedPreferences.OnSharedPreferenceC
         session=MediaSession.Builder(this,controls()).setSessionActivity(android.app.PendingIntent.getActivity(this,0,Intent(this,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT)).build()
         prefs.registerOnSharedPreferenceChangeListener(this)
         playbackListener=object:Player.Listener{
+            override fun onEvents(player:Player,events:Player.Events){
+                if(player!==exo)return
+                val changed=events.contains(Player.EVENT_TIMELINE_CHANGED)
+                if(!changed&&!events.containsAny(Player.EVENT_POSITION_DISCONTINUITY,Player.EVENT_IS_PLAYING_CHANGED,Player.EVENT_MEDIA_ITEM_TRANSITION))return
+                val edit=prefs.edit()
+                if(changed&&player.mediaItemCount==0){
+                    edit.remove("resumeId").remove("resumeMs").remove("resumeIndex").remove("resumeQueue")
+                }else checkpoint(edit,changed)
+                edit.apply()
+            }
             override fun onIsPlayingChanged(isPlaying:Boolean){ accrue();if(!exo.playWhenReady&&incoming!=null)stopFade() }
             override fun onPlayWhenReadyChanged(playWhenReady:Boolean,reason:Int){if(!playWhenReady&&(incoming!=null||tail!=null))stopFade()}
             override fun onPositionDiscontinuity(oldPosition:Player.PositionInfo,newPosition:Player.PositionInfo,reason:Int){
@@ -292,6 +312,7 @@ class AudioService: MediaSessionService(), SharedPreferences.OnSharedPreferenceC
     override fun onGetSession(controllerInfo:MediaSession.ControllerInfo)=session
     override fun onDestroy(){
         accrue()
+        prefs.edit().also{checkpoint(it)}.apply()
         serviceScope.cancel()
         handler.removeCallbacksAndMessages(null)
         prefs.unregisterOnSharedPreferenceChangeListener(this)
