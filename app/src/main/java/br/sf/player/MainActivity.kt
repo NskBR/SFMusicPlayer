@@ -116,19 +116,36 @@ class MainActivity:ComponentActivity(){
         var target by remember{mutableStateOf<Song?>(null)}
         var search by remember{mutableStateOf<String?>(null)}
         var playing by remember{mutableStateOf(false)}
-        var current by remember{mutableStateOf("")}
+        var sessionItem by remember(p){mutableStateOf<MediaItem?>(null)}
+        var duration by remember(p){mutableLongStateOf(0)}
+        val current=sessionItem?.mediaId.orEmpty()
+        val byId=remember(songs){songs.associateBy{it.id}}
+        val activeTrack=remember(byId,p){derivedStateOf{
+            val item=sessionItem ?: return@derivedStateOf null
+            val id=item.mediaId
+            // The session remains authoritative while MediaStore is being rebuilt.
+            byId[id] ?: item.mediaMetadata.let { meta ->
+                if(id.toLongOrNull()==null) null else Song(id,meta.title?.toString().orEmpty(),
+                    meta.artist?.toString().orEmpty(),meta.albumTitle?.toString().orEmpty(),"","",duration)
+            }
+        }}
         var position by remember{mutableLongStateOf(0)}
         var order by remember{mutableStateOf(emptyList<String>())}
-        var revision by remember{mutableIntStateOf(0)}
-        var favorites by remember{mutableStateOf(prefs.getStringSet("fav",emptySet()).orEmpty())}
-        DisposableEffect(Unit){
-            contentResolver.registerContentObserver(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,true,changes)
-            fun updateOrder(){order=List(p.mediaItemCount){p.getMediaItemAt(it).mediaId}}
-            fun sync(){
-                current=p.currentMediaItem?.mediaId.orEmpty()
-                playing=p.isPlaying
+        fun sync(){
+            val item=p.currentMediaItem
+            if(item!=null || p.mediaItemCount==0){
+                sessionItem=item
+                duration=p.duration.coerceAtLeast(0)
                 position=p.currentPosition.coerceAtLeast(0)
             }
+            playing=p.isPlaying
+        }
+        var revision by remember{mutableIntStateOf(0)}
+        var favorites by remember{mutableStateOf(prefs.getStringSet("fav",emptySet()).orEmpty())}
+        DisposableEffect(p){
+            contentResolver.registerContentObserver(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,true,changes)
+            fun updateOrder(){order=List(p.mediaItemCount){p.getMediaItemAt(it).mediaId}}
+
             updateOrder()
             sync()
             val listener=object:Player.Listener{
@@ -154,13 +171,12 @@ class MainActivity:ComponentActivity(){
         }
         LaunchedEffect(p){
             while(true){
-                if(p.isPlaying&&current==p.currentMediaItem?.mediaId)position=p.currentPosition.coerceAtLeast(0)
+                sync()
                 delay(200)
             }
         }
         LaunchedEffect(Unit){while(true){delay(1500);if(playing)revision++}}
-        val byId=remember(songs){songs.associateBy{it.id}}
-        val song=byId[current]
+        val song=activeTrack.value
         val nextId=order.getOrNull(p.nextMediaItemIndex)
         val previousId=order.getOrNull(p.previousMediaItemIndex)
         LaunchedEffect(current,nextId,previousId,byId,LibraryScan.generation){
@@ -172,8 +188,7 @@ class MainActivity:ComponentActivity(){
             }
         }
         val art=artwork(song,false)
-        val tone=albumTone(art)
-        val other=albumTone(art,true)
+
         fun randomPlay(list:List<Song>){
             if(list.isEmpty())return
             p.shuffleModeEnabled=true
@@ -279,28 +294,33 @@ class MainActivity:ComponentActivity(){
                         3->{eqPage=false;group=null;search=""}
                         else->if(song!=null)focus=true else toast("Escolha uma faixa primeiro")
                     }}
-                    if(song!=null){
-                        if(LocalStyle.current.seekBar)MiniSeek(song,position,p)
-                        Row(Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(tone,other))).clickable{focus=true}.draggable(rememberDraggableState{pull=(pull-it).coerceIn(0f,heightPx)},Orientation.Vertical,onDragStopped={velocity->
-                            if(pull>heightPx*.085f||velocity< -950f)focus=true
-                            pull=0f
-                        }).pointerInput(p){
-                            var horizontal=0f
-                            detectHorizontalDragGestures(onDragStart={horizontal=0f},onDragEnd={
-                                if(horizontal< -120)p.seekToNextMediaItem() else if(horizontal>120)p.seekToPreviousMediaItem()
-                            }){_,delta->horizontal+=delta}
-                        }.padding(6.dp),verticalAlignment=Alignment.CenterVertically){
-                            if(LocalStyle.current.miniCover)Cover(song,Modifier.size(44.dp))
-                            Column(Modifier.weight(1f).padding(horizontal=8.dp),horizontalAlignment=Alignment.CenterHorizontally){
-                                Text(song.title,fontFamily=songFont,maxLines=1,fontWeight=FontWeight.Bold,fontSize=14.sp,overflow=TextOverflow.Ellipsis)
-                                if(LocalStyle.current.miniArtist)Text(song.artist,fontFamily=songFont,maxLines=1,color=gray,fontSize=13.sp,overflow=TextOverflow.Ellipsis)
+                    activeTrack.value?.let { track ->
+                        key(track.id){
+                            val cover=artwork(track,false)
+                            val tone=albumTone(cover)
+                            val other=albumTone(cover,true)
+                            if(LocalStyle.current.seekBar)MiniSeek(track,position,p)
+                            Row(Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(tone,other))).clickable{focus=true}.draggable(rememberDraggableState{pull=(pull-it).coerceIn(0f,heightPx)},Orientation.Vertical,onDragStopped={velocity->
+                                if(pull>heightPx*.085f||velocity< -950f)focus=true
+                                pull=0f
+                            }).pointerInput(p){
+                                var horizontal=0f
+                                detectHorizontalDragGestures(onDragStart={horizontal=0f},onDragEnd={
+                                    if(horizontal< -120)p.seekToNextMediaItem() else if(horizontal>120)p.seekToPreviousMediaItem()
+                                }){_,delta->horizontal+=delta}
+                            }.padding(6.dp),verticalAlignment=Alignment.CenterVertically){
+                                if(LocalStyle.current.miniCover)Cover(track,Modifier.size(44.dp),cover)
+                                Column(Modifier.weight(1f).padding(horizontal=8.dp),horizontalAlignment=Alignment.CenterHorizontally){
+                                    Text(track.title,fontFamily=songFont,maxLines=1,fontWeight=FontWeight.Bold,fontSize=14.sp,overflow=TextOverflow.Ellipsis)
+                                    if(LocalStyle.current.miniArtist)Text(track.artist,fontFamily=songFont,maxLines=1,color=gray,fontSize=13.sp,overflow=TextOverflow.Ellipsis)
+                                }
+                                Action(if(playing)Icons.Default.Pause else Icons.Default.PlayArrow,"Reproduzir ou pausar",::toggle)
                             }
-                            Action(if(playing)Icons.Default.Pause else Icons.Default.PlayArrow,"Reproduzir ou pausar",::toggle)
                         }
                     }
-                }
+                    }
                 LaunchedEffect(song,order){if(order.isEmpty()&&p.mediaItemCount==0)focus=false}; if(focus||rise>0f)Box(Modifier.fillMaxSize().graphicsLayer{translationY=(1f-rise)*size.height}){
-                    val activeSong=byId[current] ?: return@Box
+                    val activeSong=activeTrack.value ?: return@Box
                     Focus(activeSong,position,playing,p,activeSong.id in favorites,::toggle,::closeFocus,{fav(activeSong)},{opts(activeSong)},{if(it=="eq"){focus=false;eqPage=true;search=null;group=null}else modal=it})}
             }
         }

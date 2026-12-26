@@ -7,3 +7,7 @@ foreach($name in "icon","ic_status"){
     $xml=@('<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="48dp" android:height="48dp" android:viewportWidth="100" android:viewportHeight="100">')+$paths+'</vector>'
     Set-Content "$PSScriptRoot/app/src/main/res/drawable/$name.xml" $xml -Encoding utf8
 }
+# The SVG circle is the launcher background. Keep the notification mask transparent.
+$background = $svg.svg.circle.fill
+if ($background -notmatch '^#[0-9A-Fa-f]{6}$') { throw "Fundo SVG inválido" }
+Set-Content "$PSScriptRoot/app/src/main/res/values/colors.xml" ('<resources><color name="launcher_black">'+$background+'</color></resources>') -Encoding utf8

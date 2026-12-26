@@ -9,8 +9,8 @@ android {
   applicationId = "br.sf.musicplayer"
   minSdk = 26
   targetSdk = 36
-  versionCode = providers.gradleProperty("sfCode").orNull?.toInt() ?: 11
-  versionName = providers.gradleProperty("sfVersion").orNull ?: "0.4.7"
+  versionCode = providers.gradleProperty("sfCode").orNull?.toInt() ?: 12
+  versionName = providers.gradleProperty("sfVersion").orNull ?: "0.4.8"
  }
  buildTypes { debug { applicationIdSuffix = ".debug" } }
  buildFeatures { compose = true }
