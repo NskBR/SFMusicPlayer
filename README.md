@@ -40,6 +40,8 @@ Ao iniciar uma nova sessão, o miniplayer recupera a última faixa disponível, 
 
 ## Atualizações e privacidade
 
+O app verifica novas versões ao abrir (com intervalo mínimo de 15 minutos) e agenda uma consulta a cada 6 horas com conexão. O Android pode adiar a consulta em segundo plano. Se houver uma versão nova, toque no número no topo da biblioteca ou na notificação para abrir a tela de atualização. Para desativar apenas o alerta do sistema, abra **Configurações → Notificações**. O APK só é baixado quando você escolhe atualizar.
+
 Em **Configurações → Atualizações**, o app consulta o [latest.json da última versão](https://github.com/NskBR/SFMusicPlayer/releases/latest/download/latest.json) pelos links públicos do GitHub, sem usar a API. Durante o download, você vê o progresso, a velocidade e o tamanho do APK. O app verifica pacote, versão, SHA-256 e certificado antes de solicitar a confirmação de instalação do Android.
 
 A biblioteca é lida pelo MediaStore. Músicas, preferências e estatísticas ficam no aparelho. A consulta de atualizações e o download acessam o GitHub e seus servidores de distribuição. O compartilhamento de arquivos depende de uma ação sua.

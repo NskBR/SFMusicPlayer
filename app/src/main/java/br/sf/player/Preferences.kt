@@ -77,6 +77,7 @@ fun Style.typography():Typography{
         val e=p.edit()
         if(v is Int)e.putInt(k,v) else e.putBoolean(k,v as Boolean)
         e.apply();change++
+        if(k=="releaseAlerts")ReleaseAlerts.display(ctx)
         if(k=="filterMessages")LibraryScan.generation++
     }
     @Composable fun toggle(label:String,k:String,default:Boolean=false){
@@ -184,6 +185,8 @@ fun Style.typography():Typography{
                 Option(Icons.Default.Restore,"Resetar metadados",reset)
                 Text("A leitura normal mantém suas edições. O reset volta a usar os dados dos arquivos.",color=gray,fontSize=13.sp)
             }else if(page==6){
+                toggle("Avisar quando houver uma atualização","releaseAlerts",true)
+                Text("O aviso na biblioteca continua disponível mesmo com a notificação desligada.",color=gray,fontSize=13.sp)
                 toggle("Mostrar progresso na notificação","scanNote",true)
                 if(!ctx.getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled()){
                     TextButton({ctx.startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,ctx.packageName))}){Text("Permitir notificações no Android")}

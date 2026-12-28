@@ -1,6 +1,7 @@
 package br.sf.player
 
 import android.content.*
+import androidx.lifecycle.lifecycleScope
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import android.os.*
 import android.provider.MediaStore
@@ -50,8 +51,19 @@ class MainActivity:ComponentActivity(){
         override fun onChange(selfChange:Boolean){refresh++}
     }
     val future by lazy{ MediaController.Builder(this,SessionToken(this,ComponentName(this,AudioService::class.java))).buildAsync() }
+    private var updates by mutableStateOf(false)
+    override fun onNewIntent(intent:Intent){
+        super.onNewIntent(intent)
+        if(intent.action==ReleaseAlerts.OPEN)updates=true
+    }
+    override fun onSaveInstanceState(outState:Bundle){
+        outState.putBoolean("updates",updates)
+        super.onSaveInstanceState(outState)
+    }
     override fun onCreate(state:Bundle?){
         super.onCreate(state)
+        updates=state?.getBoolean("updates") ?: (intent.action==ReleaseAlerts.OPEN)
+        ReleaseAlerts.schedule(this)
         enableEdgeToEdge(statusBarStyle=SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),navigationBarStyle=SystemBarStyle.dark(android.graphics.Color.BLACK))
         future.addListener({runCatching{controller=future.get()}.onFailure{toast("Erro ao conectar ao player")}},ContextCompat.getMainExecutor(this))
         setContent{
@@ -67,7 +79,25 @@ class MainActivity:ComponentActivity(){
                     val request=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){refresh++}
                     val allowed=remember(refresh){checkSelfPermission(permission)==0}
                     val p=controller
-                    if(!allowed)Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(28.dp),Arrangement.Center){
+                    val askAlerts=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){ReleaseAlerts.display(this)}
+                    LaunchedEffect(allowed,updates){
+                        if(allowed&&!updates&&!packageName.endsWith(".debug")&&Build.VERSION.SDK_INT>=33&&
+                            prefs.getBoolean("releaseAlerts",true)&&!prefs.getBoolean("askedAlerts",false)&&
+                            checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=0){
+                            prefs.edit().putBoolean("askedAlerts",true).apply()
+                            askAlerts.launch("android.permission.POST_NOTIFICATIONS")
+                        }
+                    }
+                    if(updates){
+                        BackHandler{updates=false}
+                        Column(Modifier.fillMaxSize().safeDrawingPadding()){
+                            Row(verticalAlignment=Alignment.CenterVertically){
+                                Action(Icons.Default.ArrowBack,"Voltar"){updates=false}
+                                Text("Atualizações",fontSize=21.sp,fontWeight=FontWeight.Medium)
+                            }
+                            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(18.dp)){UpdatePage()}
+                        }
+                    }else if(!allowed)Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(28.dp),Arrangement.Center){
                         Image(androidx.compose.ui.res.painterResource(R.drawable.icon),null,Modifier.size(76.dp))
                         Text("SFMusicPlayer",fontSize=30.sp,fontWeight=FontWeight.Bold)
                         Text("Permita o acesso às músicas deste aparelho para montar sua biblioteca offline.",Modifier.padding(vertical=20.dp))
@@ -94,7 +124,14 @@ class MainActivity:ComponentActivity(){
         p.pause()
         p.setMediaItems(if(valid)queue.map{it.item()} else listOf(saved.item()),start,position)
     }
-    override fun onResume(){super.onResume();refresh++}
+    override fun onResume(){
+        super.onResume()
+        refresh++
+        if(!updates){
+            ReleaseAlerts.display(this)
+            lifecycleScope.launch{runCatching{ReleaseAlerts.check(applicationContext)}}
+        }
+    }
     override fun onDestroy(){MediaController.releaseFuture(future);super.onDestroy()}
     fun toast(s:String)=Toast.makeText(this,s,Toast.LENGTH_SHORT).show()
     @OptIn(ExperimentalMaterial3Api::class)
@@ -275,6 +312,12 @@ class MainActivity:ComponentActivity(){
                         else Action(Icons.Default.Menu,"Menu"){scope.launch{drawer.open()}}
                         if(search!=null&&group==null)TextField(search!!,{search=it},Modifier.weight(1f),singleLine=true,placeholder={Text("Buscar música, artista, álbum")})
                         else Text(if(eqPage)"Equalizador" else group?.first?:"Biblioteca",Modifier.weight(1f),fontSize=24.sp,fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis)
+                        if(search==null)ReleaseAlerts.available.value?.let{v->
+                            TextButton({updates=true},contentPadding=PaddingValues(horizontal=7.dp)){
+                                Icon(Icons.Default.SystemUpdate,"Atualização disponível",Modifier.size(18.dp))
+                                Text(" v"+v,fontSize=13.sp,fontWeight=FontWeight.Bold)
+                            }
+                        }
                         Action(if(search==null)Icons.Default.Search else Icons.Default.Close,"Buscar"){eqPage=false;group=null;search=if(search==null)"" else null}
                         if(search==null)Action(Icons.Default.MoreVert,"Opções da biblioteca"){modal="library"}
                     }

@@ -47,7 +47,7 @@ private fun request(path:String)=URL(releases+path).openConnection().apply{
     connectTimeout=15000;readTimeout=30000;useCaches=false
     setRequestProperty("Cache-Control","no-cache")
 }
-private fun latest():Release{
+internal fun latest():Release{
     val json=org.json.JSONObject(request("latest/download/latest.json").getInputStream().bufferedReader().use{it.readText()})
     val v=json.getString("versionName")
     require(v.matches(Regex("[0-9]+[.][0-9]+[.][0-9]+")))
@@ -131,14 +131,14 @@ private suspend fun download(ctx:Context,r:Release,progress:suspend (Transfer)->
     fun check(){
         busy=true;status="Consultando o GitHub…"
         scope.launch{
-            runCatching{withContext(Dispatchers.IO){latest()}}.onSuccess{
+            runCatching{ReleaseAlerts.check(ctx.applicationContext,manual=true)!!}.onSuccess{
                 release=it.takeIf{v->v.code>info.versionCode}
                 status=if(release==null)"Você está na versão mais recente." else ""
             }.onFailure{status="Não foi possível consultar a versão. Tente novamente."}
             busy=false
         }
     }
-    LaunchedEffect(Unit){check()}
+    LaunchedEffect(Unit){ReleaseAlerts.seen(ctx);check()}
     val available=release
     val color=LocalStyle.current.color
     if(available!=null){
